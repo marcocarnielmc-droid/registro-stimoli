@@ -412,7 +412,14 @@ input[type="file"] { padding: 6px; font-size: 15px; }
           return (rows[id] ? sb.from("stimoli").update({ dati: d0 }).eq("id", id).select("id") : sb.from("stimoli").insert({ id: id, dati: d0 }).select("id")).then(function (r) { wrote(r); rows[id] = d0; last = today(); emit(); }); },
         delete: function () { if (c !== "stimoli") return Promise.resolve();
           return sb.from("stimoli").delete().eq("id", id).select("id").then(function (r) { wrote(r); delete rows[id]; emit(); }); } }; } }; } };
-    return { use: function (n) { return gate.then(function () { return n === "db" ? sbdb : n === "user" ? { can: function () { return !!me && me.ruolo === "admin"; } } : null; }); } };
+    var VID = /\.(mp4|mov|avi|mkv|webm|m4v|wmv|mpe?g|3gp|flv|ogv|m2?ts)$/i;
+    var sbAssets = { upload: function (file) {
+      if (/^video\//.test(file.type || "") || VID.test(file.name || "")) return Promise.reject(new Error("video"));
+      var nm = String(file.name || "file").normalize("NFD").replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^-+|-+$/g, "").slice(-80) || "file";
+      var u = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : (Date.now() + "-" + Math.random().toString(36).slice(2));
+      var path = u + "/" + nm;
+      return sb.storage.from("allegati").upload(path, file, { contentType: file.type || "application/octet-stream", upsert: false }).then(function (r) { if (r.error) throw r.error; return { id: path, url: "", contentType: file.type || "" }; }); } };
+    return { use: function (n) { return gate.then(function () { return n === "db" ? sbdb : n === "assets" ? (me && me.ruolo === "admin" ? sbAssets : null) : n === "user" ? { can: function () { return !!me && me.ruolo === "admin"; } } : null; }); } };
   })();
   function loginView(msg) {
     $("stats").innerHTML = ""; $("tools").innerHTML = "";
@@ -539,13 +546,25 @@ input[type="file"] { padding: 6px; font-size: 15px; }
     return L;
   }
   function aUrl(a) { return a.url || ("/_blob/" + a.id); }
+  /* allegati nel deposito privato: i link sono temporanei e si chiedono dopo l'accesso */
+  var signed = {};
+  function aRef(a, attr) { return SBC && !a.url ? ' data-sbf="' + esc(a.id) + '" data-sba="' + attr + '"' : ' ' + attr + '="' + esc(aUrl(a)) + '"'; }
+  function signAll(root) {
+    if (!SBC || !sb) return; var els = Array.prototype.slice.call((root || document).querySelectorAll("[data-sbf]")), now = Date.now(), need = {};
+    function put(el) { var c = signed[el.getAttribute("data-sbf")]; if (c && c.t > now) el.setAttribute(el.getAttribute("data-sba"), c.u); }
+    els.forEach(function (el) { var p = el.getAttribute("data-sbf"); if (signed[p] && signed[p].t > now) put(el); else need[p] = 1; });
+    var paths = Object.keys(need); if (!paths.length) return;
+    sb.storage.from("allegati").createSignedUrls(paths, 3600).then(function (r) { if (r.error || !r.data) return;
+      r.data.forEach(function (d, i) { if (d && d.signedUrl) signed[d.path || paths[i]] = { u: d.signedUrl, t: Date.now() + 50 * 60000 }; }); now = Date.now(); els.forEach(put); }, function () {});
+  }
+  function sbRemove(list) { var p = (list || []).filter(function (a) { return a && a.id && !a.url; }).map(function (a) { return a.id; }); if (SBC && sb && p.length) sb.storage.from("allegati").remove(p).then(function () {}, function () {}); }
   function matHtml(x) {
     var h = "";
     if (x.link && /^https?:\/\//.test(x.link)) h += '<span class="opera"><a href="' + esc(x.link) + '" target="_blank" rel="noopener">' + esc(x.link.replace(/^https?:\/\/(www\.)?/, "").slice(0, 60)) + '</a></span>';
     h += (x.opere || []).map(function (o) { return '<span class="opera"><i>' + esc(o.t) + '</i>' + (o.a ? ', ' + esc(o.a) : '') + ' — ' + opLinks(o).map(function (l) { return '<a href="' + esc(l[1]) + '" target="_blank" rel="noopener">' + l[0] + '</a>'; }).join(" · ") + '</span>'; }).join("");
     var al = x.allegati || [], imgs = al.filter(function (a) { return /^image\//.test(a.type || ""); }), oth = al.filter(function (a) { return !/^image\//.test(a.type || ""); });
-    if (imgs.length) h += '<div class="thumbs">' + imgs.map(function (a) { return '<a href="' + esc(aUrl(a)) + '" target="_blank" rel="noopener"><img src="' + esc(aUrl(a)) + '" alt="' + esc(a.name || "Immagine allegata") + '" loading="lazy"></a>'; }).join("") + '</div>';
-    h += oth.map(function (a) { return '<span class="opera">📎 <a href="' + esc(aUrl(a)) + '" target="_blank" rel="noopener">' + esc(a.name || "Allegato") + '</a></span>'; }).join("");
+    if (imgs.length) h += '<div class="thumbs">' + imgs.map(function (a) { return '<a' + aRef(a, "href") + ' target="_blank" rel="noopener"><img' + aRef(a, "src") + ' alt="' + esc(a.name || "Immagine allegata") + '"></a>'; }).join("") + '</div>';
+    h += oth.map(function (a) { return '<span class="opera">📎 <a' + aRef(a, "href") + ' target="_blank" rel="noopener">' + esc(a.name || "Allegato") + '</a></span>'; }).join("");
     return h || '<span class="muted">Nessun link o allegato.</span>';
   }
   function row(label, html) { return '<div class="k">' + label + '</div><div class="v">' + html + '</div>'; }
@@ -665,14 +684,15 @@ input[type="file"] { padding: 6px; font-size: 15px; }
     Array.prototype.forEach.call(document.querySelectorAll(".chip[data-k]"), function (b) { b.onclick = function () { var k = b.getAttribute("data-k"), v = b.getAttribute("data-v"), a = ui.f[k], i = a.indexOf(v); if (i >= 0) a.splice(i, 1); else a.push(v); ui.shown = 30; refresh(); }; });
   }
   function bindList() {
+    signAll($("lst"));
     var L = $("lst");
     Array.prototype.forEach.call(L.querySelectorAll("details.card"), function (d0) { d0.addEventListener("toggle", function () { var id = d0.getAttribute("data-id"); if (d0.open) ui.open[id] = 1; else delete ui.open[id]; }); });
     Array.prototype.forEach.call(L.querySelectorAll("[data-tema]"), function (b) { b.onclick = function () { ui.q = b.getAttribute("data-tema"); Object.keys(ui.f).forEach(function (k) { ui.f[k] = []; }); render(); window.scrollTo(0, 0); }; });
     Array.prototype.forEach.call(L.querySelectorAll("[data-emo]"), function (b) { b.onclick = function () { ui.q = ""; Object.keys(ui.f).forEach(function (k) { ui.f[k] = []; }); ui.f.emo = [b.getAttribute("data-emo")]; render(); window.scrollTo(0, 0); }; });
     Array.prototype.forEach.call(L.querySelectorAll("[data-edit]"), function (b) { b.onclick = function () { ui.editing = b.getAttribute("data-edit"); render(); window.scrollTo(0, 0); }; });
     Array.prototype.forEach.call(L.querySelectorAll("[data-ask]"), function (b) { b.onclick = function () { ui.confirm = b.getAttribute("data-ask"); $("lst").innerHTML = listHtml(); bindList(); }; });
-    Array.prototype.forEach.call(L.querySelectorAll("[data-del]"), function (b) { b.onclick = function () { var id = b.getAttribute("data-del"), isBase = base.some(function (x) { return x.id === id; }); ui.confirm = null;
-      (isBase ? db.collection("stimoli").doc(id).set({ eliminato: true }) : db.collection("stimoli").doc(id).delete()).then(touch).catch(function () { setStatus("Non sono riuscito a eliminare lo stimolo."); }); }; });
+    Array.prototype.forEach.call(L.querySelectorAll("[data-del]"), function (b) { b.onclick = function () { var id = b.getAttribute("data-del"), isBase = base.some(function (x) { return x.id === id; }), gone = (find(id) || {}).allegati; ui.confirm = null;
+      (isBase ? db.collection("stimoli").doc(id).set({ eliminato: true }) : db.collection("stimoli").doc(id).delete()).then(function () { sbRemove(gone); touch(); }).catch(function () { setStatus("Non sono riuscito a eliminare lo stimolo."); }); }; });
     if ($("sort")) $("sort").onchange = function (e) { ui.sort = e.target.value; $("lst").innerHTML = listHtml(); bindList(); };
     Array.prototype.forEach.call(L.querySelectorAll("[data-go]"), function (b) { b.onclick = function () { goId(b.getAttribute("data-go")); }; });
     Array.prototype.forEach.call(L.querySelectorAll("[data-fav]"), function (b) { b.onclick = function () { toggleFav(b.getAttribute("data-fav")); if ($("favBtn")) $("favBtn").textContent = "♥ I miei preferiti (" + favs().length + ")"; $("lst").innerHTML = listHtml(); bindList(); }; });
@@ -685,7 +705,7 @@ input[type="file"] { padding: 6px; font-size: 15px; }
   /* ---------- maschera ---------- */
   var formAl = [];
   function opt(vals0, cur, empty, lab) { return (empty != null ? '<option value="">' + empty + '</option>' : '') + vals0.map(function (v) { return '<option value="' + esc(v) + '"' + (v === cur ? " selected" : "") + '>' + esc(lab ? lab[v] : v) + '</option>'; }).join(""); }
-  function alHtml() { return formAl.length ? formAl.map(function (a, i) { return '<span class="alitem">' + (/^image\//.test(a.type || "") ? '<img src="' + esc(aUrl(a)) + '" alt="">' : '📎') + ' ' + esc(a.name || "Allegato") + ' <button type="button" class="link" data-rmal="' + i + '">togli</button></span>'; }).join("") : '<span class="hint">Nessun allegato.</span>'; }
+  function alHtml() { return formAl.length ? formAl.map(function (a, i) { return '<span class="alitem">' + (/^image\//.test(a.type || "") ? '<img' + aRef(a, "src") + ' alt="">' : '📎') + ' ' + esc(a.name || "Allegato") + ' <button type="button" class="link" data-rmal="' + i + '">togli</button></span>'; }).join("") : '<span class="hint">Nessun allegato.</span>'; }
   var IND = "Sessione individuale", NEW = "__nuovo__";
   /* tendina con le voci esistenti, più "nuovo…" che apre un campo di testo */
   function pick(id, list, cur, newLabel, ph, fixed) {
@@ -724,13 +744,13 @@ input[type="file"] { padding: 6px; font-size: 15px; }
       '<fieldset><legend>8 · Link, immagine o allegato</legend><div class="form">' +
       '<div class="field full"><label class="sc" for="f-link">Link</label><input id="f-link" type="url" value="' + esc(v.link) + '" placeholder="https://…"></div>' +
       '<div class="field full"><label class="sc">Opera citata (aggiunge da sola i link di ricerca)</label><div class="operarow"><input id="f-ot" placeholder="Titolo" value="' + esc(o.t) + '"><input id="f-oa" placeholder="Autore" value="' + esc(o.a) + '"><select id="f-ok">' + opt(["", "musica", "testo", "quadro", "film", "fumetto"], o.k || "", null, { "": "—", musica: "Musica", testo: "Testo", quadro: "Quadro", film: "Film", fumetto: "Fumetto" }) + '</select></div></div>' +
-      (assets ? '<div class="field full"><label class="sc" for="f-file">Immagini o allegati (PDF, foto…)</label><input id="f-file" type="file" multiple accept="image/*,application/pdf,.txt,.md,.csv"><div class="allist" id="allist">' + alHtml() + '</div></div>' : '<p class="hint full">Per immagini e allegati incolla il link nel campo qui sopra (per esempio a un file su Drive o a una foto online).</p>') + '</div></fieldset>' +
+      (assets ? '<div class="field full"><label class="sc" for="f-file">' + (SBC ? 'Immagini o allegati (qualsiasi file tranne i video, massimo 20 MB l\'uno)' : 'Immagini o allegati (PDF, foto…)') + '</label><input id="f-file" type="file" multiple' + (SBC ? '' : ' accept="image/*,application/pdf,.txt,.md,.csv"') + '>' + (SBC ? '<span class="hint">Niente che permetta di riconoscere un paziente: nomi, foto di persone, scritti o disegni firmati.</span>' : '') + '<div class="allist" id="allist">' + alHtml() + '</div></div>' : '<p class="hint full">Per immagini e allegati incolla il link nel campo qui sopra (per esempio a un file su Drive o a una foto online).</p>') + '</div></fieldset>' +
       '<div class="row" style="justify-content:flex-end"><span class="hint" id="f-msg"></span><button type="button" id="f-cancel">Annulla</button><button type="submit" class="main" id="f-save">Salva lo stimolo</button></div></form>';
   }
   function bindForm(x) {
     var f = $("sform"); if (!f) return;
-    function bindAl() { Array.prototype.forEach.call(document.querySelectorAll("[data-rmal]"), function (b) { b.onclick = function () { formAl.splice(+b.getAttribute("data-rmal"), 1); $("allist").innerHTML = alHtml(); bindAl(); }; }); }
-    bindAl();
+    function bindAl() { Array.prototype.forEach.call(document.querySelectorAll("[data-rmal]"), function (b) { b.onclick = function () { formAl.splice(+b.getAttribute("data-rmal"), 1); $("allist").innerHTML = alHtml(); bindAl(); signAll($("allist")); }; }); }
+    bindAl(); signAll($("allist"));
     $("f-cancel").onclick = function () { ui.editing = null; render(); };
     function bindEmo() { Array.prototype.forEach.call($("f-emo").querySelectorAll(".chip"), function (b) { b.onclick = function () { b.setAttribute("aria-pressed", b.getAttribute("aria-pressed") === "true" ? "false" : "true"); }; }); }
     bindEmo();
@@ -745,8 +765,8 @@ input[type="file"] { padding: 6px; font-size: 15px; }
       var files = Array.prototype.slice.call(e.target.files || []); if (!files.length) return;
       $("f-msg").textContent = "Carico " + files.length + (files.length === 1 ? " file…" : " file…"); $("f-save").disabled = true;
       files.reduce(function (p, file) { return p.then(function () { if (file.size > 20 * 1024 * 1024) throw new Error("grande"); return assets.upload(file).then(function (r) { formAl.push({ id: r.id, url: r.url, name: file.name, type: r.contentType || file.type }); }); }); }, Promise.resolve())
-        .then(function () { $("f-msg").textContent = "Caricato."; }).catch(function (err) { $("f-msg").textContent = err && err.message === "grande" ? "File troppo grande (massimo 20 MB)." : "Non sono riuscito a caricare un file."; })
-        .then(function () { $("f-save").disabled = false; e.target.value = ""; $("allist").innerHTML = alHtml(); bindAl(); });
+        .then(function () { $("f-msg").textContent = "Caricato."; }).catch(function (err) { $("f-msg").textContent = err && err.message === "grande" ? "File troppo grande (massimo 20 MB)." : err && err.message === "video" ? "I video non si possono caricare: incolla il link nel campo qui sopra." : "Non sono riuscito a caricare un file."; })
+        .then(function () { $("f-save").disabled = false; e.target.value = ""; $("allist").innerHTML = alHtml(); bindAl(); signAll($("allist")); });
     });
     f.addEventListener("submit", function (ev) {
       ev.preventDefault();
@@ -757,7 +777,7 @@ input[type="file"] { padding: 6px; font-size: 15px; }
       if (!data.gruppo) { $("f-msg").textContent = "Scegli il gruppo, oppure «Sessione individuale»."; $("f-gr").focus(); return; }
       if (!data.conduttore) { $("f-msg").textContent = "Indica le iniziali del conduttore."; $("f-ter").focus(); return; }
       var id = x ? x.id : nextId();
-      db.collection("stimoli").doc(id).set(data).then(function () { touch(); ui.editing = null; ui.open[id] = 1; render(); }).catch(function () { $("f-msg").textContent = "Non sono riuscito a salvare: controlla di avere i permessi di modifica."; });
+      db.collection("stimoli").doc(id).set(data).then(function () { var keep = {}; data.allegati.forEach(function (a) { keep[a.id] = 1; }); sbRemove(((x && x.allegati) || []).filter(function (a) { return !keep[a.id]; })); touch(); ui.editing = null; ui.open[id] = 1; render(); }).catch(function () { $("f-msg").textContent = "Non sono riuscito a salvare: controlla di avere i permessi di modifica."; });
     });
   }
 
