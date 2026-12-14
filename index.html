@@ -473,12 +473,15 @@ input[type="file"] { padding: 6px; font-size: 15px; }
     refresh();
   }
   var db = null, assets = null, canWrite = false, base = [], over = {}, meta = {}, ready = { b: false, d: false };
-  var ui = { q: "", f: { emo: [], tipo: [], area: [], gruppo: [], cond: [], esito: [] }, open: {}, editing: null, confirm: null, shown: 30, sort: "id", fav: false, filOpen: null, panel: null };
+  var ui = { q: "", f: { emo: [], tipo: [], area: [], modo: [], gruppo: [], cond: [], esito: [] }, open: {}, editing: null, confirm: null, shown: 30, sort: "id", fav: false, filOpen: null, panel: null };
   var ESITI = { "molto": "Molto efficace", "bene": "Efficace", "misto": "Parzialmente efficace", "male": "Non efficace", "non indicato": "TBD" };
   var VERD = ESITI;
   var TIPI_L = ["Musica", "Immaginazione guidata", "Quadro/immagine", "Testo letterario", "Poesia/lettera", "Scrittura", "Film/corto", "Fumetto/disegno", "Gioco cognitivo", "Discussione", "Voce/podcast", "Esercizio relazionale", "Rilassamento/respiro", "Metafora/frase"];
   var AREE_L = ["Regolazione emotiva", "Rilassamento e calma", "Espressione delle emozioni", "Consapevolezza emotiva", "Consapevolezza del presente", "Mentalizzazione e flessibilità", "Elaborazione di perdite e traumi", "Narrazione di sé e identità", "Autostima e autoefficacia", "Relazioni e confini", "Abilità sociali", "Speranza e senso", "Stimolazione cognitiva", "Autonomia"];
-  var FAC = { emo: "Emozioni scaturite o indagate", tipo: "Tipo di supporto", area: "A cosa serve", gruppo: "Gruppo", cond: "Conduttore (sigla)", esito: "Efficacia" };
+  var MODL = { gruppo: "In gruppo", individuale: "Seduta individuale" };
+  function modo(x) { return x.modalita === "individuale" || x.gruppo === "Sessione individuale" ? "individuale" : "gruppo"; }
+  function dove(x) { return modo(x) === "individuale" ? "Seduta individuale" : (x.gruppo || ""); }
+  var FAC = { emo: "Emozioni scaturite o indagate", tipo: "Tipo di supporto", area: "A cosa serve", modo: "In gruppo o individuale", gruppo: "Gruppo", cond: "Conduttore (sigla)", esito: "Efficacia" };
   var EMO_L = ["Rabbia", "Odio", "Tristezza", "Malinconia", "Nostalgia", "Paura", "Ansia", "Calma e serenità", "Amore e affetto", "Colpa", "Vergogna", "Delusione", "Frustrazione", "Solitudine", "Noia", "Speranza", "Fastidio", "Gioia", "Dolore e lutto", "Sorpresa", "Gratitudine", "Tenerezza", "Orgoglio", "Invidia", "Disgusto", "Smarrimento"];
   var SYN = {
     "tristezza": ["tristezza", "triste", "malinconia", "pianto", "lutto", "dolore"], "malinconia": ["malinconia", "nostalgia", "tristezza", "passato", "ricordi"],
@@ -520,7 +523,7 @@ input[type="file"] { padding: 6px; font-size: 15px; }
     return Object.keys(m).map(function (k) { return m[k]; }).sort(function (a, b) { return String(a.id).localeCompare(String(b.id), "it", { numeric: true }); });
   }
   function find(id) { return items().filter(function (x) { return x.id === id; })[0]; }
-  function vals(x, k) { return k === "emo" ? (x.emozioni || []) : k === "tipo" ? (x.tipo ? [x.tipo] : []) : k === "area" ? (x.aree || []) : k === "gruppo" ? (x.gruppo ? [x.gruppo] : []) : k === "cond" ? (x.conduttore ? [String(x.conduttore).toUpperCase()] : []) : [ESITI[x.esito] ? x.esito : "non indicato"]; }
+  function vals(x, k) { return k === "emo" ? (x.emozioni || []) : k === "tipo" ? (x.tipo ? [x.tipo] : []) : k === "area" ? (x.aree || []) : k === "modo" ? [MODL[modo(x)]] : k === "gruppo" ? (x.gruppo && modo(x) === "gruppo" ? [x.gruppo] : []) : k === "cond" ? (x.conduttore ? [String(x.conduttore).toUpperCase()] : []) : [ESITI[x.esito] ? x.esito : "non indicato"]; }
   function textOf(x) { return [x.id, (x.passaggi || []).join(" "), x.attenzione, (x.emozioni || []).join(" "), x.conduttore, x.stimolo, x.tipo, x.servito, (x.aree || []).join(" "), x.andata, x.migliorerei, x.gruppo, x.contesto, (x.temi || []).join(" "), (x.opere || []).map(function (o) { return o.t + " " + (o.a || ""); }).join(" ")].join(" "); }
   function passText(x) { var toks = (ui.q || "").trim().split(/\s+/).filter(Boolean); if (!toks.length) return true; var t = textOf(x); return toks.every(function (w) { return hit(t, expand(w)); }); }
   function passFac(x, skip) { return Object.keys(ui.f).every(function (k) { if (k === skip || !ui.f[k].length) return true; var v = vals(x, k); return ui.f[k].some(function (s) { return v.indexOf(s) >= 0; }); }); }
@@ -585,7 +588,7 @@ input[type="file"] { padding: 6px; font-size: 15px; }
       .filter(function (o) { return o.sc >= 2; }).sort(function (a, b) { return b.sc - a.sc || NST[b.y.esito] - NST[a.y.esito]; }).slice(0, 3).map(function (o) { return o.y; });
   }
   function cardText(x) {
-    var L = [x.stimolo + " (" + x.id + ")", (x.tipo || "") + " · " + (x.gruppo || "")];
+    var L = [x.stimolo + " (" + x.id + ")", (x.tipo || "") + " · " + dove(x)];
     if ((x.passaggi || []).length) L.push("Com'è fatto:\n" + x.passaggi.map(function (p, i) { return (i + 1) + ". " + p; }).join("\n"));
     if (x.servito) L.push("Per cosa serve: " + x.servito);
     if ((x.emozioni || []).length) L.push("Emozioni: " + x.emozioni.join(", "));
@@ -600,7 +603,7 @@ input[type="file"] { padding: 6px; font-size: 15px; }
   function cardHtml(x) {
     var e = ESITI[x.esito] ? x.esito : "non indicato";
     return '<details class="card" data-id="' + esc(x.id) + '"' + (ui.open[x.id] ? " open" : "") + '><summary>' + seal(e) + '<span class="ct"><span class="kind"><span class="ico" aria-hidden="true">' + (ICO[x.tipo] || "•") + '</span> ' + esc(x.tipo || "Senza tipo") + ' <span class="sid">' + esc(x.id) + '</span>' + (isFav(x.id) ? ' <span class="favmark" title="Tra i preferiti">♥</span>' : '') + '</span><span class="tt">' + esc(x.stimolo) + '</span></span>' +
-      '<span class="gr">' + esc(x.gruppo || "") + '</span><span class="verdict">' + stars(e) + '</span></summary><div class="body">' + cta(x) + '<div class="six">' +
+      '<span class="gr">' + esc(dove(x)) + '</span><span class="verdict">' + stars(e) + '</span></summary><div class="body">' + cta(x) + '<div class="six">' +
       ((x.passaggi || []).length ? row("Com'è fatto", '<ol class="steps">' + x.passaggi.map(function (p) { return '<li>' + esc(p) + '</li>'; }).join("") + '</ol>') : '') +
       row("Per cosa mi è servito", esc(x.servito || "—") + ((x.aree || []).length ? '<span class="aree">' + x.aree.map(esc).join(" · ") + '</span>' : '')) +
       row("Emozioni", (x.emozioni || []).length ? '<span class="tags">' + x.emozioni.map(function (t) { return '<button class="tag emo" data-emo="' + esc(t) + '">' + esc(t) + '</button>'; }).join("") + '</span>' : '<span class="muted">Non indicate.</span>') +
@@ -608,7 +611,7 @@ input[type="file"] { padding: 6px; font-size: 15px; }
       row("Com'è andata", '<b class="v-' + key(e) + '">' + stars(e) + '</b> ' + esc(x.andata || (e === "non indicato" ? "· non ancora annotato." : ""))) +
       row("Come migliorerei", x.migliorerei ? esc(x.migliorerei) : '<span class="muted">Non ancora annotato.</span>') +
       row("Conduttore", x.conduttore ? esc(x.conduttore) : '<span class="muted">Non indicato.</span>') +
-      row("Gruppo", esc(x.gruppo || "—") + (x.data ? ' · ' + esc(dShort(x.data)) : '') + (x.contesto ? '<span class="aree">Nella sessione «' + esc(x.contesto) + '»</span>' : '')) +
+      row(modo(x) === "individuale" ? "Contesto" : "Gruppo", esc(dove(x) || "—") + (x.data ? ' · ' + esc(dShort(x.data)) : '') + (x.contesto ? '<span class="aree">Nella sessione «' + esc(x.contesto) + '»</span>' : '')) +
       row("Link, immagini, allegati", matHtml(x)) + '</div>' +
       ((x.temi || []).length ? '<div class="tags">' + x.temi.map(function (t) { return '<button class="tag" data-tema="' + esc(t) + '">' + esc(t) + '</button>'; }).join("") + '</div>' : '') +
       (function () { var sm = simili(x); return sm.length ? '<div class="simili"><span class="sc">Stimoli simili</span>' + sm.map(function (y) { return '<button class="link" data-go="' + esc(y.id) + '">' + esc(y.stimolo) + '</button>'; }).join("") + '</div>' : ''; })() +
@@ -623,7 +626,7 @@ input[type="file"] { padding: 6px; font-size: 15px; }
       (r.length > shown.length ? '<button id="more" style="align-self:center;margin-top:14px">Mostra altri ' + Math.min(30, r.length - shown.length) + '</button>' : '');
   }
   function renderStats() {
-    var it = items(), g = {}; it.forEach(function (x) { if (x.gruppo) g[x.gruppo] = 1; });
+    var it = items(), g = {}; it.forEach(function (x) { if (x.gruppo && modo(x) === "gruppo") g[x.gruppo] = 1; });
     var agg = (meta.registro && meta.registro.aggiornato) || it.map(function (x) { return x.data || ""; }).sort().pop();
     $("stats").innerHTML = '<span class="stat"><b>' + it.length + '</b>stimoli</span><span class="stat"><b>' + Object.keys(g).length + '</b>gruppi</span>' + (agg ? '<span class="stat">Aggiornato <b>' + esc(dotDate(agg)) + '</b></span>' : '');
     var ins = ui.editing === "new";
@@ -662,14 +665,14 @@ input[type="file"] { padding: 6px; font-size: 15px; }
     if (ui.panel && SBC) { panelView(); return; }
     if (ui.editing) { $("view").innerHTML = '<article class="folio">' + formHtml(ui.editing === "new" ? null : find(ui.editing)) + '</article>'; bindForm(ui.editing === "new" ? null : find(ui.editing)); return; }
     if (ui.filOpen === null) ui.filOpen = window.innerWidth > 760;
-    var nf = ["tipo", "area", "gruppo", "cond", "esito"].reduce(function (n, k) { return n + ui.f[k].length; }, 0);
+    var nf = ["tipo", "area", "modo", "gruppo", "cond", "esito"].reduce(function (n, k) { return n + ui.f[k].length; }, 0);
     var panel = function (k) { return '<section class="panel"><span class="sc rub">' + FAC[k] + '</span><div class="chips" id="ch-' + k + '">' + chipsHtml(k) + '</div></section>'; };
     $("view").innerHTML = '<article class="folio finder"><p class="intro">Cerca uno stimolo per emozione, tipo o gruppo. Le stelline dicono com\'è andato: <span class="leg">' + stars("molto") + ' ottimo · ' + stars("bene") + ' buono · ' + stars("misto") + ' in parte · ' + stars("male") + ' da ripensare</span></p>' +
       '<div class="searchbar"><input id="q" type="search" autocomplete="off" value="' + esc(ui.q) + '" placeholder="Cerca uno stimolo, un\'emozione, un\'opera, uno scopo… (es. nostalgia, Kafka, luogo sicuro)" aria-label="Ricerca libera"><button id="clr">Azzera</button></div>' +
       '<div class="presets"><span class="sc">Ricerche pronte</span>' + PRE.map(function (p, i) { return '<button class="preset" data-pre="' + i + '">' + p[0] + '</button>'; }).join("") +
       '<button class="preset" id="favBtn" aria-pressed="' + ui.fav + '">♥ I miei preferiti (' + favs().length + ')</button><button class="preset surprise" id="rnd">✦ Sorprendimi</button></div>' +
       '<div class="panels">' + panel("emo") + '</div>' +
-      '<details class="morefil" id="morefil"' + (ui.filOpen ? " open" : "") + '><summary>Altri filtri: tipo, scopo, gruppo, conduttore, efficacia' + (nf ? ' <b>(' + nf + ' attivi)</b>' : '') + '</summary><div class="panels">' + ["tipo", "area", "gruppo", "cond", "esito"].map(panel).join("") + '</div></details></article>' +
+      '<details class="morefil" id="morefil"' + (ui.filOpen ? " open" : "") + '><summary>Altri filtri: tipo, scopo, gruppo o individuale, conduttore, efficacia' + (nf ? ' <b>(' + nf + ' attivi)</b>' : '') + '</summary><div class="panels">' + ["tipo", "area", "modo", "gruppo", "cond", "esito"].map(panel).join("") + '</div></details></article>' +
       '<article class="folio" style="gap:0"><div class="chap"><span class="num">❧</span><h2>Gli stimoli</h2></div><div id="lst" style="display:flex;flex-direction:column">' + listHtml() + '</div></article>';
     $("morefil").addEventListener("toggle", function () { ui.filOpen = $("morefil").open; });
     Array.prototype.forEach.call(document.querySelectorAll("[data-pre]"), function (b) { b.onclick = function () { var p = PRE[+b.getAttribute("data-pre")]; ui.q = p[1].q || ""; Object.keys(ui.f).forEach(function (k) { ui.f[k] = (p[1][k] || []).slice(); }); ui.fav = false; if (p[1].sort) ui.sort = p[1].sort; ui.shown = 30; render(); $("lst").scrollIntoView({ block: "start" }); }; });
@@ -738,7 +741,9 @@ input[type="file"] { padding: 6px; font-size: 15px; }
       '<div class="field"><label class="sc" for="f-att">Da tenere in considerazione (facoltativo)</label><textarea id="f-att" rows="2" placeholder="Es. funziona meglio con un ritorno graduale e qualche minuto di condivisione.">' + esc(v.attenzione) + '</textarea></div>' +
       '<fieldset><legend>5 · Come migliorerei</legend><div class="field"><textarea id="f-mig" rows="3" aria-label="Come migliorerei" placeholder="Che cosa cambierei la prossima volta.">' + esc(v.migliorerei) + '</textarea></div></fieldset>' +
       '<fieldset><legend>6 · In che gruppo l\'ho usato</legend><div class="form">' +
-      '<div class="field"><label class="sc" for="f-gr">Gruppo</label>' + pick("f-gr", Object.keys(gs).filter(function (g) { return g !== IND; }).sort(), v.gruppo, "Aggiungi gruppo", "Nome del nuovo gruppo", [IND]) + '</div>' +
+      '<div class="field"><label class="sc" for="f-modo">In gruppo o in seduta individuale?</label><select id="f-modo" required><option value="">Scegli…</option><option value="gruppo"' + (x && modo(v) === "gruppo" ? " selected" : "") + '>In gruppo</option><option value="individuale"' + (x && modo(v) === "individuale" ? " selected" : "") + '>In seduta individuale</option></select></div>' +
+      '<div class="field" id="f-gr-wrap"' + (x && modo(v) === "individuale" ? " hidden" : "") + '><label class="sc" for="f-gr">Gruppo</label>' + pick("f-gr", Object.keys(gs).filter(function (g) { return g !== IND; }).sort(), v.gruppo === IND ? "" : v.gruppo, "Aggiungi gruppo", "Nome del nuovo gruppo") + '</div>' +
+      '<p class="hint full" id="f-ind-hint"' + (x && modo(v) === "individuale" ? "" : " hidden") + '>In seduta individuale la persona è una sola: descrivi lo stimolo e com\'è andato, senza dettagli che permettano di riconoscerla.</p>' +
       '<div class="field"><label class="sc" for="f-data">Mese</label><input id="f-data" type="month" value="' + esc(String(v.data || "").slice(0, 7)) + '"></div></div></fieldset>' +
       '<fieldset><legend>7 · Chi l\'ha condotto</legend><div class="form"><div class="field"><label class="sc" for="f-ter">Conduttore (iniziali)</label>' + pick("f-ter", ters, v.conduttore, "Aggiungi conduttore", "Iniziali, es. MC") + '</div></div></fieldset>' +
       '<fieldset><legend>8 · Link, immagine o allegato</legend><div class="form">' +
@@ -751,6 +756,7 @@ input[type="file"] { padding: 6px; font-size: 15px; }
     var f = $("sform"); if (!f) return;
     function bindAl() { Array.prototype.forEach.call(document.querySelectorAll("[data-rmal]"), function (b) { b.onclick = function () { formAl.splice(+b.getAttribute("data-rmal"), 1); $("allist").innerHTML = alHtml(); bindAl(); signAll($("allist")); }; }); }
     bindAl(); signAll($("allist"));
+    $("f-modo").addEventListener("change", function () { var ind = $("f-modo").value === "individuale"; $("f-gr-wrap").hidden = ind; $("f-ind-hint").hidden = !ind; });
     $("f-cancel").onclick = function () { ui.editing = null; render(); };
     function bindEmo() { Array.prototype.forEach.call($("f-emo").querySelectorAll(".chip"), function (b) { b.onclick = function () { b.setAttribute("aria-pressed", b.getAttribute("aria-pressed") === "true" ? "false" : "true"); }; }); }
     bindEmo();
@@ -772,9 +778,10 @@ input[type="file"] { padding: 6px; font-size: 15px; }
       ev.preventDefault();
       var g = function (id) { return ($(id).value || "").trim(); }, extra = ((x && x.opere) || []).slice(1);
       var data = { stimolo: g("f-st"), passaggi: g("f-pas").split("\n").map(function (t) { return t.trim(); }).filter(Boolean), tipo: cap(pickVal("f-tipo")), servito: g("f-serv"), aree: [g("f-a1"), g("f-a2")].filter(function (a, i, arr) { return a && arr.indexOf(a) === i; }), emozioni: Array.prototype.filter.call($("f-emo").querySelectorAll(".chip"), function (b) { return b.getAttribute("aria-pressed") === "true"; }).map(function (b) { return b.getAttribute("data-emo"); }), esito: g("f-es"), andata: g("f-and"), migliorerei: g("f-mig"), attenzione: g("f-att"),
-        gruppo: pickVal("f-gr"), conduttore: pickVal("f-ter").toUpperCase().slice(0, 6), data: g("f-data"), contesto: x ? (x.contesto || "") : "", temi: g("f-arg").split(",").map(function (t) { return t.trim().toLowerCase(); }).filter(function (t, i, a) { return t && a.indexOf(t) === i; }),
+        modalita: $("f-modo").value, gruppo: $("f-modo").value === "individuale" ? "" : pickVal("f-gr"), conduttore: pickVal("f-ter").toUpperCase().slice(0, 6), data: g("f-data"), contesto: x ? (x.contesto || "") : "", temi: g("f-arg").split(",").map(function (t) { return t.trim().toLowerCase(); }).filter(function (t, i, a) { return t && a.indexOf(t) === i; }),
         opere: (g("f-ot") ? [{ t: g("f-ot"), a: g("f-oa"), k: g("f-ok") || "testo" }] : []).concat(extra), link: /^https?:\/\//.test(g("f-link")) ? g("f-link") : "", allegati: formAl.slice() };
-      if (!data.gruppo) { $("f-msg").textContent = "Scegli il gruppo, oppure «Sessione individuale»."; $("f-gr").focus(); return; }
+      if (!data.modalita) { $("f-msg").textContent = "Indica se lo stimolo è stato usato in gruppo o in seduta individuale."; $("f-modo").focus(); return; }
+      if (data.modalita === "gruppo" && !data.gruppo) { $("f-msg").textContent = "Scegli il gruppo."; $("f-gr").focus(); return; }
       if (!data.conduttore) { $("f-msg").textContent = "Indica le iniziali del conduttore."; $("f-ter").focus(); return; }
       var id = x ? x.id : nextId();
       db.collection("stimoli").doc(id).set(data).then(function () { var keep = {}; data.allegati.forEach(function (a) { keep[a.id] = 1; }); sbRemove(((x && x.allegati) || []).filter(function (a) { return !keep[a.id]; })); touch(); ui.editing = null; ui.open[id] = 1; render(); }).catch(function () { $("f-msg").textContent = "Non sono riuscito a salvare: controlla di avere i permessi di modifica."; });
