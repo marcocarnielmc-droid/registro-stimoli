@@ -473,12 +473,12 @@ input[type="file"] { padding: 6px; font-size: 15px; }
     refresh();
   }
   var db = null, assets = null, canWrite = false, base = [], over = {}, meta = {}, ready = { b: false, d: false };
-  var ui = { q: "", f: { emo: [], tipo: [], area: [], gruppo: [], esito: [] }, open: {}, editing: null, confirm: null, shown: 30, sort: "id", fav: false, filOpen: null, panel: null };
+  var ui = { q: "", f: { emo: [], tipo: [], area: [], gruppo: [], cond: [], esito: [] }, open: {}, editing: null, confirm: null, shown: 30, sort: "id", fav: false, filOpen: null, panel: null };
   var ESITI = { "molto": "Molto efficace", "bene": "Efficace", "misto": "Parzialmente efficace", "male": "Non efficace", "non indicato": "TBD" };
   var VERD = ESITI;
   var TIPI_L = ["Musica", "Immaginazione guidata", "Quadro/immagine", "Testo letterario", "Poesia/lettera", "Scrittura", "Film/corto", "Fumetto/disegno", "Gioco cognitivo", "Discussione", "Voce/podcast", "Esercizio relazionale", "Rilassamento/respiro", "Metafora/frase"];
   var AREE_L = ["Regolazione emotiva", "Rilassamento e calma", "Espressione delle emozioni", "Consapevolezza emotiva", "Consapevolezza del presente", "Mentalizzazione e flessibilità", "Elaborazione di perdite e traumi", "Narrazione di sé e identità", "Autostima e autoefficacia", "Relazioni e confini", "Abilità sociali", "Speranza e senso", "Stimolazione cognitiva", "Autonomia"];
-  var FAC = { emo: "Emozioni scaturite o indagate", tipo: "Tipo di supporto", area: "A cosa serve", gruppo: "Gruppo", esito: "Efficacia" };
+  var FAC = { emo: "Emozioni scaturite o indagate", tipo: "Tipo di supporto", area: "A cosa serve", gruppo: "Gruppo", cond: "Conduttore (sigla)", esito: "Efficacia" };
   var EMO_L = ["Rabbia", "Odio", "Tristezza", "Malinconia", "Nostalgia", "Paura", "Ansia", "Calma e serenità", "Amore e affetto", "Colpa", "Vergogna", "Delusione", "Frustrazione", "Solitudine", "Noia", "Speranza", "Fastidio", "Gioia", "Dolore e lutto", "Sorpresa", "Gratitudine", "Tenerezza", "Orgoglio", "Invidia", "Disgusto", "Smarrimento"];
   var SYN = {
     "tristezza": ["tristezza", "triste", "malinconia", "pianto", "lutto", "dolore"], "malinconia": ["malinconia", "nostalgia", "tristezza", "passato", "ricordi"],
@@ -520,7 +520,7 @@ input[type="file"] { padding: 6px; font-size: 15px; }
     return Object.keys(m).map(function (k) { return m[k]; }).sort(function (a, b) { return String(a.id).localeCompare(String(b.id), "it", { numeric: true }); });
   }
   function find(id) { return items().filter(function (x) { return x.id === id; })[0]; }
-  function vals(x, k) { return k === "emo" ? (x.emozioni || []) : k === "tipo" ? (x.tipo ? [x.tipo] : []) : k === "area" ? (x.aree || []) : k === "gruppo" ? (x.gruppo ? [x.gruppo] : []) : [ESITI[x.esito] ? x.esito : "non indicato"]; }
+  function vals(x, k) { return k === "emo" ? (x.emozioni || []) : k === "tipo" ? (x.tipo ? [x.tipo] : []) : k === "area" ? (x.aree || []) : k === "gruppo" ? (x.gruppo ? [x.gruppo] : []) : k === "cond" ? (x.conduttore ? [String(x.conduttore).toUpperCase()] : []) : [ESITI[x.esito] ? x.esito : "non indicato"]; }
   function textOf(x) { return [x.id, (x.passaggi || []).join(" "), x.attenzione, (x.emozioni || []).join(" "), x.conduttore, x.stimolo, x.tipo, x.servito, (x.aree || []).join(" "), x.andata, x.migliorerei, x.gruppo, x.contesto, (x.temi || []).join(" "), (x.opere || []).map(function (o) { return o.t + " " + (o.a || ""); }).join(" ")].join(" "); }
   function passText(x) { var toks = (ui.q || "").trim().split(/\s+/).filter(Boolean); if (!toks.length) return true; var t = textOf(x); return toks.every(function (w) { return hit(t, expand(w)); }); }
   function passFac(x, skip) { return Object.keys(ui.f).every(function (k) { if (k === skip || !ui.f[k].length) return true; var v = vals(x, k); return ui.f[k].some(function (s) { return v.indexOf(s) >= 0; }); }); }
@@ -615,7 +615,7 @@ input[type="file"] { padding: 6px; font-size: 15px; }
       '<div class="row" style="justify-content:flex-end"><button data-fav="' + esc(x.id) + '">' + (isFav(x.id) ? "♥ Tra i preferiti" : "♡ Aggiungi ai preferiti") + '</button><button data-copy="' + esc(x.id) + '">Copia scheda</button></div>' +
       (canWrite ? '<div class="row" style="justify-content:flex-end"><button data-edit="' + esc(x.id) + '">Modifica</button>' + (ui.confirm === x.id ? '<button class="danger" data-del="' + esc(x.id) + '">Conferma eliminazione</button>' : '<button data-ask="' + esc(x.id) + '">Elimina</button>') + '</div>' : '') + '</div></details>';
   }
-  function chipsHtml(k) { var c = counts(k); return c.keys.map(function (v) { var on = ui.f[k].indexOf(v) >= 0, n = c.c[v] || 0; return '<button class="chip" data-k="' + k + '" data-v="' + esc(v) + '" aria-pressed="' + on + '"' + (!on && !n ? " disabled" : "") + '>' + (k === "esito" ? stars(v) : esc(cap(v))) + '<span class="c">' + n + '</span></button>'; }).join(""); }
+  function chipsHtml(k) { var c = counts(k); return c.keys.map(function (v) { var on = ui.f[k].indexOf(v) >= 0, n = c.c[v] || 0; return '<button class="chip" data-k="' + k + '" data-v="' + esc(v) + '" aria-pressed="' + on + '"' + (!on && !n ? " disabled" : "") + '>' + (k === "esito" ? stars(v) : k === "cond" ? esc(v) : esc(cap(v))) + '<span class="c">' + n + '</span></button>'; }).join(""); }
   function listHtml() {
     var r = results(), shown = r.slice(0, ui.shown);
     return '<div class="lhead"><span class="month">' + (r.length ? r.length + (r.length === 1 ? " stimolo" : " stimoli") + (active() ? " con questi criteri" : "") : (ui.fav && !favs().length ? "Non hai ancora preferiti: aprine uno e clicca «Aggiungi ai preferiti»" : "Nessuno stimolo con questi criteri")) + '</span>' +
@@ -662,14 +662,14 @@ input[type="file"] { padding: 6px; font-size: 15px; }
     if (ui.panel && SBC) { panelView(); return; }
     if (ui.editing) { $("view").innerHTML = '<article class="folio">' + formHtml(ui.editing === "new" ? null : find(ui.editing)) + '</article>'; bindForm(ui.editing === "new" ? null : find(ui.editing)); return; }
     if (ui.filOpen === null) ui.filOpen = window.innerWidth > 760;
-    var nf = ["tipo", "area", "gruppo", "esito"].reduce(function (n, k) { return n + ui.f[k].length; }, 0);
+    var nf = ["tipo", "area", "gruppo", "cond", "esito"].reduce(function (n, k) { return n + ui.f[k].length; }, 0);
     var panel = function (k) { return '<section class="panel"><span class="sc rub">' + FAC[k] + '</span><div class="chips" id="ch-' + k + '">' + chipsHtml(k) + '</div></section>'; };
     $("view").innerHTML = '<article class="folio finder"><p class="intro">Cerca uno stimolo per emozione, tipo o gruppo. Le stelline dicono com\'è andato: <span class="leg">' + stars("molto") + ' ottimo · ' + stars("bene") + ' buono · ' + stars("misto") + ' in parte · ' + stars("male") + ' da ripensare</span></p>' +
       '<div class="searchbar"><input id="q" type="search" autocomplete="off" value="' + esc(ui.q) + '" placeholder="Cerca uno stimolo, un\'emozione, un\'opera, uno scopo… (es. nostalgia, Kafka, luogo sicuro)" aria-label="Ricerca libera"><button id="clr">Azzera</button></div>' +
       '<div class="presets"><span class="sc">Ricerche pronte</span>' + PRE.map(function (p, i) { return '<button class="preset" data-pre="' + i + '">' + p[0] + '</button>'; }).join("") +
       '<button class="preset" id="favBtn" aria-pressed="' + ui.fav + '">♥ I miei preferiti (' + favs().length + ')</button><button class="preset surprise" id="rnd">✦ Sorprendimi</button></div>' +
       '<div class="panels">' + panel("emo") + '</div>' +
-      '<details class="morefil" id="morefil"' + (ui.filOpen ? " open" : "") + '><summary>Altri filtri: tipo, scopo, gruppo, efficacia' + (nf ? ' <b>(' + nf + ' attivi)</b>' : '') + '</summary><div class="panels">' + ["tipo", "area", "gruppo", "esito"].map(panel).join("") + '</div></details></article>' +
+      '<details class="morefil" id="morefil"' + (ui.filOpen ? " open" : "") + '><summary>Altri filtri: tipo, scopo, gruppo, conduttore, efficacia' + (nf ? ' <b>(' + nf + ' attivi)</b>' : '') + '</summary><div class="panels">' + ["tipo", "area", "gruppo", "cond", "esito"].map(panel).join("") + '</div></details></article>' +
       '<article class="folio" style="gap:0"><div class="chap"><span class="num">❧</span><h2>Gli stimoli</h2></div><div id="lst" style="display:flex;flex-direction:column">' + listHtml() + '</div></article>';
     $("morefil").addEventListener("toggle", function () { ui.filOpen = $("morefil").open; });
     Array.prototype.forEach.call(document.querySelectorAll("[data-pre]"), function (b) { b.onclick = function () { var p = PRE[+b.getAttribute("data-pre")]; ui.q = p[1].q || ""; Object.keys(ui.f).forEach(function (k) { ui.f[k] = (p[1][k] || []).slice(); }); ui.fav = false; if (p[1].sort) ui.sort = p[1].sort; ui.shown = 30; render(); $("lst").scrollIntoView({ block: "start" }); }; });
