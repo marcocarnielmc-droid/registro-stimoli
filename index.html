@@ -305,6 +305,21 @@ details.morefil > summary b { color: var(--rubric); font-weight: 600; }
 .favmark { color: var(--rubric); }
 a.cta { align-self: flex-start; font-family: var(--f-title); font-size: 12px; letter-spacing: 0.1em; text-transform: uppercase; text-decoration: none; background: var(--lapis); color: var(--page); padding: 9px 16px; border-radius: 2px; }
 a.cta:hover { filter: brightness(1.1); }
+.fb { display: flex; flex-direction: column; gap: 8px; border-top: 1px dotted var(--rule-2); padding-top: 10px; }
+.fb .fbavg { margin: 0; }
+.fbi { padding: 6px 0; border-bottom: 1px dotted var(--rule-2); }
+.fbi .fbh { color: var(--muted); font-size: 15px; }
+.fbi .fbh b { color: var(--ink); }
+.fbi p { margin: 3px 0 0; overflow-wrap: anywhere; }
+.fbi .wait { font-size: 13px; font-style: italic; color: var(--rubric); }
+.fbi .row { margin-top: 6px; }
+.fbi button, .fbform .row button { font-size: 11px; padding: 6px 12px; }
+.fbform { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; }
+.fbform .fbs { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; }
+.fbform .fbs button { font-family: Georgia, serif; font-size: 20px; line-height: 1; padding: 4px 8px; color: var(--rule-2); }
+.fbform .fbs button[aria-pressed="true"] { color: var(--gold); border-color: var(--gold); }
+.fbform select { width: auto; max-width: 100%; align-self: flex-start; }
+.fbform textarea { min-height: 62px; }
 .simili { display: flex; flex-direction: column; gap: 2px; align-items: flex-start; border-top: 1px dotted var(--rule-2); padding-top: 10px; }
 .stars { letter-spacing: 1px; font-size: 15px; white-space: nowrap; font-family: Georgia, serif; }
 .stars .on { color: var(--gold); } .stars .off { color: var(--rule-2); }
@@ -439,11 +454,16 @@ input[type="file"] { padding: 6px; font-size: 15px; }
     sb.auth.getSession().then(function (r) { var ses = r.data && r.data.session; if (!ses) { loginView(""); return; }
       return sb.from("membri").select("user_id,email,nome,ruolo").eq("user_id", ses.user.id).maybeSingle().then(function (m) {
         if (m.error || !m.data) { sb.auth.signOut().then(function () { loginView("Questo account non è abilitato al registro: chiedi a un amministratore."); }); return; }
-        me = m.data; $("view").innerHTML = '<p class="empty" style="text-align:center">Apertura del registro…</p>'; gateOk(); }); }).catch(function () { loginView("Accesso non riuscito: controlla la connessione."); });
+        me = m.data; $("view").innerHTML = '<p class="empty" style="text-align:center">Apertura del registro…</p>'; gateOk(); fbLoad().then(function () { fbd = {}; if (ready.b && !ui.editing && !ui.panel) render(); else if (ready.b) renderStats(); }, function () {}); }); }).catch(function () { loginView("Accesso non riuscito: controlla la connessione."); });
   }
   function fn(body) { return sb.functions.invoke("utenti", { body: body }).then(function (r) { if (r.error || !r.data) throw new Error("Operazione non riuscita: riprova tra poco."); if (!r.data.ok) throw new Error(r.data.errore || "Operazione non riuscita."); return r.data; }); }
   function newPw() { var a = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789", o = "", v = new Uint32Array(12); (window.crypto || window.msCrypto).getRandomValues(v); for (var i = 0; i < 12; i++) o += a[v[i] % a.length]; return o; }
   function panelView() {
+    if (ui.panel === "commenti") { var pn = fbPending();
+      $("view").innerHTML = '<article class="folio"><div class="chap"><span class="num">❧</span><h2>Commenti da approvare</h2></div><p class="intro">I colleghi lasciano stelline e, se vogliono, un commento. Le stelline si vedono subito; il commento lo vedono tutti solo dopo la tua approvazione. Prima di approvare, controlla che non ci siano nomi o dettagli che facciano riconoscere un paziente.</p>' +
+        (pn.length ? pn.map(function (o) { var x = find(o.id); return '<div class="fb" style="border-top:0"><span class="sc">' + esc(o.id) + ' · ' + esc(x ? x.stimolo : "stimolo non trovato") + '</span>' + fbItem(o.id, o.f, true) + '</div>'; }).join("") : '<p class="empty">Nessun commento in attesa.</p>') + '</article>';
+      fbAdmin($("view")); return;
+    }
     if (ui.panel === "pw") {
       $("view").innerHTML = '<article class="folio login"><div class="chap"><span class="num">❧</span><h2>Cambia password</h2></div><form id="pwf" class="lgform"><div class="field"><label class="sc" for="pw-1">Nuova password (almeno 8 caratteri)</label><input id="pw-1" type="password" autocomplete="new-password" minlength="8" required></div>' +
         '<div class="field"><label class="sc" for="pw-2">Ripeti la password</label><input id="pw-2" type="password" autocomplete="new-password" minlength="8" required></div><button class="big main" type="submit">Salva la nuova password</button></form><p class="lmsg" id="pw-m" role="alert"></p></article>';
@@ -600,6 +620,59 @@ input[type="file"] { padding: 6px; font-size: 15px; }
     return L.join("\n");
   }
   function goId(id) { ui.q = id; Object.keys(ui.f).forEach(function (k) { ui.f[k] = []; }); ui.fav = false; ui.open = {}; ui.open[id] = 1; render(); var el = $("lst"); if (el) el.scrollIntoView({ block: "start" }); }
+  var fbk = {}, fbd = {};
+  function fbOn() { return !!(SBC && sb && me); }
+  function fbLoad() { if (!fbOn()) return Promise.resolve();
+    return Promise.all([sb.from("feedback").select("stimolo_id,user_id,sigla,stelle,modalita,creato").range(0, 9999), sb.from("feedback_commenti").select("stimolo_id,user_id,testo,approvato").range(0, 9999)]).then(function (r) {
+      if (r[0].error || r[1].error) throw new Error("feedback"); var c = {}, m = {};
+      r[1].data.forEach(function (k) { c[k.stimolo_id + "|" + k.user_id] = k; });
+      r[0].data.forEach(function (f) { var k = c[f.stimolo_id + "|" + f.user_id]; (m[f.stimolo_id] = m[f.stimolo_id] || []).push({ uid: f.user_id, sigla: f.sigla || "collega", stelle: +f.stelle, modalita: f.modalita, creato: String(f.creato || "").slice(0, 10), testo: k ? k.testo : "", ok: k ? !!k.approvato : true }); });
+      Object.keys(m).forEach(function (id) { m[id].sort(function (a, b) { return a.creato < b.creato ? 1 : -1; }); }); fbk = m; }); }
+  function fbPending() { var n = []; Object.keys(fbk).forEach(function (id) { fbk[id].forEach(function (f) { if (f.testo && !f.ok) n.push({ id: id, f: f }); }); }); return n; }
+  function nst(n) { var h = ""; for (var i = 1; i <= 4; i++) h += '<span class="' + (i <= n ? "on" : "off") + '">★</span>'; return '<span class="stars" role="img" aria-label="' + n + ' stelle su 4">' + h + '</span>'; }
+  function fbMine(id) { return (fbk[id] || []).filter(function (f) { return f.uid === me.user_id; })[0] || null; }
+  function fbDraft(id) { if (!fbd[id]) { var m = fbMine(id); fbd[id] = m ? { s: m.stelle, m: m.modalita, t: m.testo } : { s: 0, m: "", t: "" }; } return fbd[id]; }
+  function fbItem(id, f, adm) { return '<div class="fbi"><span class="fbh">' + nst(f.stelle) + ' <b>' + esc(f.sigla) + '</b> · ' + (f.modalita === "individuale" ? "in seduta individuale" : "in gruppo") + (f.creato ? ' · ' + esc(dotDate(f.creato)) : '') + '</span>' +
+    (f.testo ? '<p>' + esc(f.testo) + '</p>' + (f.ok ? '' : '<span class="wait">Commento in attesa di approvazione: per ora lo vedono solo chi l\'ha scritto e gli amministratori.</span>') : '') +
+    (adm && f.testo ? '<div class="row">' + (f.ok ? '' : '<button data-fbok="' + esc(id) + '" data-u="' + esc(f.uid) + '">Approva il commento</button>') + '<button data-fbno="' + esc(id) + '" data-u="' + esc(f.uid) + '">Togli il commento</button></div>' : '') + '</div>'; }
+  function fbHtml(x) { if (!fbOn()) return "";
+    var a = fbk[x.id] || [], mine = fbMine(x.id), d = fbDraft(x.id), adm = me.ruolo === "admin", avg = a.reduce(function (n, f) { return n + f.stelle; }, 0) / (a.length || 1), sb4 = "";
+    for (var i = 1; i <= 4; i++) sb4 += '<button type="button" data-fbs="' + i + '" aria-pressed="' + (i <= d.s) + '" aria-label="' + i + (i === 1 ? " stella" : " stelle") + ' su 4">★</button>';
+    return '<div class="fb"><span class="sc">Feedback dei colleghi</span>' +
+      (a.length ? '<p class="fbavg">' + nst(Math.round(avg)) + ' <b>' + avg.toFixed(1).replace(".", ",") + '</b> su 4 · ' + (a.length === 1 ? "1 collega l\'ha riusato" : a.length + " colleghi l\'hanno riusato") + '</p>' + a.map(function (f) { return fbItem(x.id, f, adm); }).join("") : '<p class="muted" style="margin:0">Nessun feedback per ora.</p>') +
+      '<form class="fbform" data-fb="' + esc(x.id) + '"><span class="sc">' + (mine ? "Il tuo feedback" : "L\'hai usato anche tu? Lascia un feedback") + '</span>' +
+      '<div class="fbs" role="group" aria-label="Com\'è andata, da 1 a 4 stelle">' + sb4 + '</div>' +
+      '<select data-fbm aria-label="Dove l\'hai usato"><option value="">Dove l\'hai usato?</option><option value="gruppo"' + (d.m === "gruppo" ? " selected" : "") + '>In gruppo</option><option value="individuale"' + (d.m === "individuale" ? " selected" : "") + '>In seduta individuale</option></select>' +
+      '<textarea data-fbt maxlength="500" rows="2" placeholder="Un breve commento su com\'è andata (facoltativo)" aria-label="Commento">' + esc(d.t) + '</textarea>' +
+      '<p class="hint" style="margin:0">Mai nomi o dettagli che facciano riconoscere un paziente.' + (adm ? '' : ' Le stelline si vedono subito; il commento compare quando un amministratore lo approva.') + '</p>' +
+      '<div class="row"><button class="main" type="submit">' + (mine ? "Aggiorna il mio feedback" : "Invia feedback") + '</button>' + (mine ? '<button type="button" data-fbdel="' + esc(x.id) + '">Elimina il mio feedback</button>' : '') + '</div><p class="lmsg" data-fbmsg role="alert" style="margin:0"></p></form></div>'; }
+  function fbDone(id, msg) { delete fbd[id]; return fbLoad().then(function () { renderStats(); if (ui.panel === "commenti") panelView(); else if ($("lst")) { $("lst").innerHTML = listHtml(); bindList(); } setStatus(msg); }); }
+  function fbChk(r) { if (r && r.error) throw r.error; return r; }
+  function fbAdmin(root) {
+    Array.prototype.forEach.call(root.querySelectorAll("[data-fbok]"), function (b) { b.onclick = function () { var id = b.getAttribute("data-fbok"); b.disabled = true;
+      sb.from("feedback_commenti").update({ approvato: true }).eq("stimolo_id", id).eq("user_id", b.getAttribute("data-u")).select("stimolo_id").then(fbChk).then(function () { return fbDone(id, "Commento approvato: ora lo vedono tutti."); }).catch(function () { b.disabled = false; setStatus("Non sono riuscito ad approvare il commento."); }); }; });
+    Array.prototype.forEach.call(root.querySelectorAll("[data-fbno]"), function (b) { b.onclick = function () { var id = b.getAttribute("data-fbno"); b.disabled = true;
+      sb.from("feedback_commenti").delete().eq("stimolo_id", id).eq("user_id", b.getAttribute("data-u")).select("stimolo_id").then(fbChk).then(function () { return fbDone(id, "Commento tolto. Le stelline restano."); }).catch(function () { b.disabled = false; setStatus("Non sono riuscito a togliere il commento."); }); }; });
+  }
+  function fbBind(L) { if (!fbOn()) return;
+    Array.prototype.forEach.call(L.querySelectorAll("form.fbform"), function (fm) { var id = fm.getAttribute("data-fb"), d = fbDraft(id), msg = fm.querySelector("[data-fbmsg]");
+      Array.prototype.forEach.call(fm.querySelectorAll("[data-fbs]"), function (b) { b.onclick = function () { d.s = +b.getAttribute("data-fbs"); Array.prototype.forEach.call(fm.querySelectorAll("[data-fbs]"), function (o) { o.setAttribute("aria-pressed", String(+o.getAttribute("data-fbs") <= d.s)); }); }; });
+      fm.querySelector("[data-fbm]").onchange = function (e) { d.m = e.target.value; };
+      fm.querySelector("[data-fbt]").oninput = function (e) { d.t = e.target.value; };
+      fm.addEventListener("submit", function (e) { e.preventDefault();
+        if (!d.s) { msg.textContent = "Scegli da 1 a 4 stelle."; return; }
+        if (!d.m) { msg.textContent = "Indica se l\'hai usato in gruppo o in seduta individuale."; return; }
+        var mine = fbMine(id), t = String(d.t || "").trim().slice(0, 500), old = mine ? mine.testo : "", adm = me.ruolo === "admin", bt = fm.querySelector("[type=submit]"); bt.disabled = true; msg.textContent = "Invio…";
+        sb.from("feedback").upsert({ stimolo_id: id, user_id: me.user_id, stelle: d.s, modalita: d.m }, { onConflict: "stimolo_id,user_id" }).select("stimolo_id").then(function (r) { fbChk(r); if (!r.data || !r.data.length) throw new Error("permessi");
+          if (t === old) return null;
+          if (!t) return sb.from("feedback_commenti").delete().eq("stimolo_id", id).eq("user_id", me.user_id).select("stimolo_id").then(fbChk);
+          return sb.from("feedback_commenti").upsert({ stimolo_id: id, user_id: me.user_id, testo: t, approvato: adm }, { onConflict: "stimolo_id,user_id" }).select("stimolo_id").then(fbChk); })
+          .then(function () { return fbDone(id, t && t !== old && !adm ? "Feedback inviato. Il commento comparirà dopo l\'approvazione di un amministratore." : "Feedback salvato."); })
+          .catch(function () { bt.disabled = false; msg.textContent = "Non sono riuscito a salvare il feedback: riprova tra poco."; }); }); });
+    Array.prototype.forEach.call(L.querySelectorAll("[data-fbdel]"), function (b) { b.onclick = function () { var id = b.getAttribute("data-fbdel"); b.disabled = true;
+      sb.from("feedback").delete().eq("stimolo_id", id).eq("user_id", me.user_id).select("stimolo_id").then(fbChk).then(function () { return fbDone(id, "Il tuo feedback è stato eliminato."); }).catch(function () { b.disabled = false; setStatus("Non sono riuscito a eliminare il feedback."); }); }; });
+    fbAdmin(L);
+  }
   function cardHtml(x) {
     var e = ESITI[x.esito] ? x.esito : "non indicato";
     return '<details class="card" data-id="' + esc(x.id) + '"' + (ui.open[x.id] ? " open" : "") + '><summary>' + seal(e) + '<span class="ct"><span class="kind"><span class="ico" aria-hidden="true">' + (ICO[x.tipo] || "•") + '</span> ' + esc(x.tipo || "Senza tipo") + ' <span class="sid">' + esc(x.id) + '</span>' + (isFav(x.id) ? ' <span class="favmark" title="Tra i preferiti">♥</span>' : '') + '</span><span class="tt">' + esc(x.stimolo) + '</span></span>' +
@@ -615,6 +688,7 @@ input[type="file"] { padding: 6px; font-size: 15px; }
       row("Link, immagini, allegati", matHtml(x)) + '</div>' +
       ((x.temi || []).length ? '<div class="tags">' + x.temi.map(function (t) { return '<button class="tag" data-tema="' + esc(t) + '">' + esc(t) + '</button>'; }).join("") + '</div>' : '') +
       (function () { var sm = simili(x); return sm.length ? '<div class="simili"><span class="sc">Stimoli simili</span>' + sm.map(function (y) { return '<button class="link" data-go="' + esc(y.id) + '">' + esc(y.stimolo) + '</button>'; }).join("") + '</div>' : ''; })() +
+      fbHtml(x) +
       '<div class="row" style="justify-content:flex-end"><button data-fav="' + esc(x.id) + '">' + (isFav(x.id) ? "♥ Tra i preferiti" : "♡ Aggiungi ai preferiti") + '</button><button data-copy="' + esc(x.id) + '">Copia scheda</button></div>' +
       (canWrite ? '<div class="row" style="justify-content:flex-end"><button data-edit="' + esc(x.id) + '">Modifica</button>' + (ui.confirm === x.id ? '<button class="danger" data-del="' + esc(x.id) + '">Conferma eliminazione</button>' : '<button data-ask="' + esc(x.id) + '">Elimina</button>') + '</div>' : '') + '</div></details>';
   }
@@ -633,11 +707,12 @@ input[type="file"] { padding: 6px; font-size: 15px; }
     $("tools").innerHTML = '<button id="expBtn" class="big' + (ins ? '' : ' main') + '" aria-pressed="' + !ins + '">Esplora il database</button>' + (canWrite ? '<button id="newBtn" class="big' + (ins ? ' main' : '') + '" aria-pressed="' + ins + '">Inserisci nuovo stimolo</button>' : '');
     $("expBtn").onclick = function () { ui.editing = null; ui.panel = null; render(); window.scrollTo(0, 0); };
     if (SBC) {
-      $("tools").insertAdjacentHTML("beforeend", '<span class="localrow">' + (canWrite ? '<button id="upBtn">Importa stimoli (file .json)</button><input type="file" id="upFile" accept="application/json,.json" multiple hidden><button id="dlBtn">Esporta tutto</button><button id="usrBtn">Utenti</button>' : '') +
+      $("tools").insertAdjacentHTML("beforeend", '<span class="localrow">' + (canWrite ? '<button id="upBtn">Importa stimoli (file .json)</button><input type="file" id="upFile" accept="application/json,.json" multiple hidden><button id="dlBtn">Esporta tutto</button><button id="usrBtn">Utenti</button><button id="fbBtn">Commenti da approvare (' + fbPending().length + ')</button>' : '') +
         '<button id="pwBtn">Cambia password</button><button id="outBtn">Esci' + (me && (me.nome || me.email) ? ' (' + esc(me.nome || me.email) + ')' : '') + '</button></span>');
       $("pwBtn").onclick = function () { ui.editing = null; ui.panel = "pw"; render(); };
       $("outBtn").onclick = function () { sb.auth.signOut().then(function () { location.reload(); }, function () { location.reload(); }); };
       if ($("usrBtn")) $("usrBtn").onclick = function () { ui.editing = null; ui.panel = "utenti"; render(); };
+      if ($("fbBtn")) $("fbBtn").onclick = function () { ui.editing = null; ui.panel = "commenti"; render(); };
     }
     if (LOCAL) {
       var edited = !!(lsGet(KEY) || lsGet(KEYB));
@@ -702,6 +777,7 @@ input[type="file"] { padding: 6px; font-size: 15px; }
     Array.prototype.forEach.call(L.querySelectorAll("[data-copy]"), function (b) { b.onclick = function () { var x = find(b.getAttribute("data-copy")), t = cardText(x), ok = function () { b.textContent = "Copiata ✓"; setTimeout(function () { b.textContent = "Copia scheda"; }, 1800); };
       try { navigator.clipboard.writeText(t).then(ok, function () { setStatus("Copia non disponibile in questa vista."); }); } catch (e) { setStatus("Copia non disponibile in questa vista."); } }; });
     if ($("more")) $("more").onclick = function () { ui.shown += 30; $("lst").innerHTML = listHtml(); bindList(); };
+    fbBind(L);
   }
   function touch() { if (db && canWrite) db.collection("meta").doc("registro").set({ aggiornato: today() }).catch(function () {}); }
 
