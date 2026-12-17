@@ -337,7 +337,13 @@ button.chip.tip { cursor: pointer; }
 .chip[aria-pressed="true"] .scb i { border-color: var(--page); } .chip[aria-pressed="true"] .scb i.on { background: var(--page); }
 .warn3 { color: var(--rubric); font-size: 14px; }
 .six .v.alert3 { border: 1.5px solid var(--rubric); background: color-mix(in srgb, var(--rubric) 8%, transparent); padding: 8px 12px; }
-.efrow { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(150px, 210px) auto; gap: 8px; align-items: center; margin-bottom: 6px; }
+.efl.plain { gap: 3px; } .efl.plain li { display: list-item; list-style: disc; margin-left: 18px; }
+.obh { margin-bottom: 8px; } .obh .obsc { white-space: nowrap; margin-left: 6px; color: var(--muted); font-size: 15px; }
+.obs { border: 1px solid var(--rule-2); padding: 12px 14px; margin-bottom: 10px; background: color-mix(in srgb, var(--lapis) 4%, transparent); }
+.obs > button, #ff-oss-add { font-size: 11px; padding: 6px 12px; margin-top: 8px; }
+.obrow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(160px, 250px); gap: 10px; align-items: center; padding: 4px 0; border-bottom: 1px dotted var(--rule-2); }
+@media (max-width: 620px) { .obrow { grid-template-columns: 1fr; } }
+.efrow { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; align-items: center; margin-bottom: 6px; }
 .efrow .efmain { display: inline-flex; gap: 5px; align-items: center; white-space: nowrap; font-size: 15px; } .efrow .efmain input { width: auto; }
 .efrow button { padding: 4px 10px; font-size: 16px; line-height: 1; }
 @media (max-width: 620px) { .efrow { grid-template-columns: minmax(0, 1fr) auto; } .efrow [data-at-t] { grid-column: 1 / -1; } }
@@ -783,27 +789,27 @@ input[type="file"] { padding: 6px; font-size: 15px; }
   }
   /* ===== Farmaci (schede di consultazione) e vista unita: solo online con accesso ===== */
   var far = {}, AKEY = "registro-stimoli-ambito", justIn = false;
-  ui.amb = "stimoli"; ui.ff = { classe: [], sint: [], sc: [] }; ui.fopen = {}; ui.fconfirm = null; ui.attTipo = ""; ui.attN = 200;
+  ui.amb = "stimoli"; ui.ff = { classe: [], sint: [], sc: [], eta: [] }; ui.fopen = {}; ui.fconfirm = null; ui.attTipo = ""; ui.attN = 200;
   var USO_L = { "": "—", continuativo: "Continuativo", bisogno: "Al bisogno", entrambi: "Continuativo o al bisogno" };
   function farOn() { return !!(SBC && sb && me); }
   function farLoad() { if (!farOn()) return Promise.resolve();
     return sb.from("farmaci").select("id,dati").range(0, 4999).then(function (r) { if (r.error) throw r.error; far = {}; r.data.forEach(function (x) { far[x.id] = Object.assign({}, x.dati || {}, { id: x.id }); }); }); }
   function farItems() { return Object.keys(far).map(function (k) { return far[k]; }).sort(function (a, b) { return String(a.principio || "").localeCompare(String(b.principio || ""), "it"); }); }
-  function farText(d) { return norm([d.id, d.principio, (d.commerciali || []).join(" "), d.classe, (d.sintomi || []).join(" "), (d.emozioni || []).join(" "), (d.attesi || []).map(function (a) { return a && a.t; }).join(" "), (d.extra || []).join(" "), d.effetti, d.fonte, d.tempi, d.via, d.dose, USO_L[d.uso] || "", d.collaterali, d.osservare, d.attenzione, (d.temi || []).join(" ")].join(" ")); }
-  function farVals(d, k) { if (k === "sc") { var s0 = farScost(d); return s0 ? [String(s0.v)] : []; } return k === "emo" ? (d.emozioni || []) : k === "classe" ? (d.classe ? [d.classe] : []) : (d.sintomi || []); }
+  function farText(d) { return norm([d.id, d.principio, (d.commerciali || []).join(" "), d.classe, (d.sintomi || []).join(" "), (d.emozioni || []).join(" "), (d.attesi || []).map(function (a) { return a && a.t; }).join(" "), (d.extra || []).join(" "), farOss(d).map(function (b) { return b.extra.join(" "); }).join(" "), d.effetti, d.fonte, d.tempi, d.via, d.dose, USO_L[d.uso] || "", d.collaterali, d.osservare, d.attenzione, (d.temi || []).join(" ")].join(" ")); }
+  function farVals(d, k) { if (k === "eta") return farOss(d).map(function (b) { return b.f; }).filter(function (f, i, a) { return f && a.indexOf(f) === i; }); if (k === "sc") { var s0 = farScost(d); return s0 ? [String(s0.v)] : []; } return k === "emo" ? (d.emozioni || []) : k === "classe" ? (d.classe ? [d.classe] : []) : (d.sintomi || []); }
   function farPass(d, skip) { var toks = (ui.q || "").trim().split(/\s+/).filter(Boolean), t = farText(d);
     if (!toks.every(function (w) { return t.indexOf(norm(w)) >= 0; })) return false;
-    return [["emo", ui.f.emo], ["classe", ui.ff.classe], ["sint", ui.ff.sint], ["sc", ui.ff.sc]].every(function (p) { if (p[0] === skip || !p[1].length) return true; var v = farVals(d, p[0]); return p[1].some(function (s) { return v.indexOf(s) >= 0; }); }); }
+    return [["emo", ui.f.emo], ["classe", ui.ff.classe], ["sint", ui.ff.sint], ["sc", ui.ff.sc], ["eta", ui.ff.eta]].every(function (p) { if (p[0] === skip || !p[1].length) return true; var v = farVals(d, p[0]); return p[1].some(function (s) { return v.indexOf(s) >= 0; }); }); }
   function farResults() { return farItems().filter(function (d) { return farPass(d); }); }
-  function farActive() { return !!((ui.q || "").trim() || ui.f.emo.length || ui.ff.classe.length || ui.ff.sint.length || ui.ff.sc.length); }
+  function farActive() { return !!((ui.q || "").trim() || ui.f.emo.length || ui.ff.classe.length || ui.ff.sint.length || ui.ff.sc.length || ui.ff.eta.length); }
   function ambChips(k) { var c = {}, all = {}, sel = k === "emo" ? ui.f.emo : ui.ff[k];
     farItems().forEach(function (d) { var ok = farPass(d, k); farVals(d, k).forEach(function (v) { all[v] = 1; if (ok) c[v] = (c[v] || 0) + 1; }); });
     if (k === "emo" && ui.amb === "tutto") items().forEach(function (x) { var ok = passText(x) && passFac(x, "emo"); (x.emozioni || []).forEach(function (v) { all[v] = 1; if (ok) c[v] = (c[v] || 0) + 1; }); });
-    var keys = Object.keys(all).sort(function (a, b) { return k === "sc" ? a.localeCompare(b) : (c[b] || 0) - (c[a] || 0) || a.localeCompare(b, "it"); });
-    return keys.length ? keys.map(function (v) { var on = sel.indexOf(v) >= 0, n = c[v] || 0; return '<button class="chip' + (k === "sc" ? ' tip' : '') + '" data-ak="' + k + '" data-v="' + esc(v) + '"' + (k === "sc" ? ' data-tip="' + esc(scTip(+v)) + '"' : '') + ' aria-pressed="' + on + '"' + (!on && !n ? " disabled" : "") + '>' + (k === "sc" ? scBadge(+v, true) + ' ' + v + ' · ' + SC_L[+v] : esc(cap(v))) + '<span class="c">' + n + '</span></button>'; }).join("") : '<span class="muted">' + (k === "sc" ? "Compare quando ci sono effetti osservati." : "Ancora nessuna voce.") + '</span>'; }
+    var keys = Object.keys(all).sort(function (a, b) { return k === "sc" ? a.localeCompare(b) : k === "eta" ? parseInt(a, 10) - parseInt(b, 10) : (c[b] || 0) - (c[a] || 0) || a.localeCompare(b, "it"); });
+    return keys.length ? keys.map(function (v) { var on = sel.indexOf(v) >= 0, n = c[v] || 0; return '<button class="chip' + (k === "sc" ? ' tip' : '') + '" data-ak="' + k + '" data-v="' + esc(v) + '"' + (k === "sc" ? ' data-tip="' + esc(scTip(+v)) + '"' : '') + ' aria-pressed="' + on + '"' + (!on && !n ? " disabled" : "") + '>' + (k === "sc" ? scBadge(+v, true) + ' ' + v + ' · ' + SC_L[+v] : k === "eta" ? esc(v) + (/\d$/.test(v) ? " anni" : "") : esc(cap(v))) + '<span class="c">' + n + '</span></button>'; }).join("") : '<span class="muted">' + (k === "sc" || k === "eta" ? "Compare quando ci sono effetti osservati." : "Ancora nessuna voce.") + '</span>'; }
   function ambSwitch() { if (!farOn()) return ""; return '<div class="amb" role="group" aria-label="Che cosa cercare"><span class="sc">Cerca tra</span>' + [["stimoli", "Stimoli"], ["farmaci", "Farmaci"], ["tutto", "Tutto"]].map(function (o) { return '<button data-amb="' + o[0] + '" aria-pressed="' + (ui.amb === o[0]) + '">' + o[1] + '</button>'; }).join("") + '</div>'; }
   function ambSet(v) { if (/^(ST|FA)-\d+$/i.test((ui.q || "").trim())) ui.q = ""; ui.amb = v; try { localStorage.setItem(AKEY, v); } catch (e) {}
-    if (v === "tutto") { ["tipo", "area", "modo", "gruppo", "cond", "esito"].forEach(function (k) { ui.f[k] = []; }); ui.fav = false; ui.ff = { classe: [], sint: [], sc: [] }; }
+    if (v === "tutto") { ["tipo", "area", "modo", "gruppo", "cond", "esito"].forEach(function (k) { ui.f[k] = []; }); ui.fav = false; ui.ff = { classe: [], sint: [], sc: [], eta: [] }; }
     ui.shown = v === "tutto" ? 8 : 30; }
   function bindAmb() { Array.prototype.forEach.call(document.querySelectorAll("[data-amb]"), function (b) { b.onclick = function () { ambSet(b.getAttribute("data-amb")); render(); }; }); }
   function farDisc() { return '<p class="fardisc">Schede di sola consultazione. La terapia la stabilisce il medico curante: questo registro non serve a prescrivere né a modificare una dose.</p>'; }
@@ -811,26 +817,35 @@ input[type="file"] { padding: 6px; font-size: 15px; }
   var OS_L = { si: ["✓", "In linea con la letteratura", "ok"], no: ["○", "Non riscontrato", "no"], opp: ["⇄", "Opposto all\'atteso", "opp"], "": ["·", "Non ancora osservato", "nd"] };
   var OS_T = { ok: "✓ In linea: effetto atteso in letteratura e riscontrato in clinica.", no: "○ Non riscontrato: atteso in letteratura, ma non osservato in clinica.", opp: "⇄ Opposto: in clinica si è osservato il contrario di ciò che è atteso.", nd: "· Non ancora osservato: manca il racconto del medico.", ex: "▲ Fuori letteratura: osservato in clinica, ma non previsto dalla letteratura." };
   var SC_T = ["tutto ciò che è stato osservato era atteso.", "un solo effetto non previsto, oppure manca un effetto secondario.", "più effetti non previsti, oppure manca l\'effetto principale.", "manca l\'effetto principale e ci sono effetti non previsti, oppure si è osservato l\'opposto dell\'atteso."];
+  var FASCE = (function () { var a = []; for (var i = 0; i < 95; i += 5) a.push(i + "–" + (i + 4)); a.push("95 e oltre"); return a; })();
   function scTip(v) { return "Scostamento " + v + " su 3 · " + SC_L[v] + ": " + SC_T[v]; }
-  function farLegend() { return "SEGNI\n" + ["ok", "no", "opp", "ex", "nd"].map(function (k) { return OS_T[k]; }).join("\n") + "\n\nSCOSTAMENTO DALLA LETTERATURA\n" + [0, 1, 2, 3].map(function (v) { return v + " · " + SC_L[v] + ": " + SC_T[v]; }).join("\n"); }
+  function farLegend() { return "SEGNI\n" + ["ok", "no", "opp", "ex"].map(function (k) { return OS_T[k]; }).join("\n") + "\n\nSCOSTAMENTO DALLA LETTERATURA\n" + [0, 1, 2, 3].map(function (v) { return v + " · " + SC_L[v] + ": " + SC_T[v]; }).join("\n") + "\nCon più osservazioni vale la più alta."; }
   function farAtt(d) { return (d.attesi || []).filter(function (a) { return a && a.t; }); }
-  function farScost(d) { var at = farAtt(d), ex = (d.extra || []).length;
-    if (!ex && !at.some(function (a) { return a.o; })) return null;
-    var mm = at.some(function (a) { return a.p && a.o === "no"; }), opp = at.some(function (a) { return a.o === "opp"; }), sm = at.some(function (a) { return !a.p && a.o === "no"; });
-    var auto = opp || (mm && ex) ? 3 : (mm || ex >= 2) ? 2 : (ex === 1 || sm) ? 1 : 0, man = /^[0-3]$/.test(String(d.scost_man == null ? "" : d.scost_man));
-    return { v: man ? +d.scost_man : auto, auto: auto, man: man }; }
+  /* osservazioni: una per fascia d'età; le schede vecchie (un solo gruppo) vengono lette come una osservazione */
+  function farOss(d) { var at = farAtt(d), o = [];
+    if (Array.isArray(d.oss)) o = d.oss.map(function (b) { return { f: b.f || "", dur: b.dur || "", dose: b.dose || "", da: b.da || "", o: at.map(function (a, i) { return (b.o || [])[i] || ""; }), extra: (b.extra || []).filter(Boolean) }; });
+    else if ((d.extra || []).length || at.some(function (a) { return a.o; })) o = [{ f: "", dur: "", dose: "", da: d.oss_da || "", o: at.map(function (a) { return a.o || ""; }), extra: (d.extra || []).filter(Boolean) }];
+    return o.filter(function (b) { return b.extra.length || b.o.some(Boolean); }); }
+  function obsScore(at, b) { var ex = b.extra.length, mm = false, opp = false, sm = false;
+    at.forEach(function (a, i) { var s = b.o[i]; if (s === "opp") opp = true; if (s === "no") { if (a.p) mm = true; else sm = true; } });
+    return opp || (mm && ex) ? 3 : (mm || ex >= 2) ? 2 : (ex === 1 || sm) ? 1 : 0; }
+  function farScost(d) { var at = farAtt(d), os = farOss(d); if (!os.length) return null;
+    var auto = Math.max.apply(null, os.map(function (b) { return obsScore(at, b); })), man = /^[0-3]$/.test(String(d.scost_man == null ? "" : d.scost_man));
+    return { v: man ? +d.scost_man : auto, auto: auto, man: man, n: os.length }; }
   function scBadge(v, plain) { var h = ""; for (var i = 1; i <= 3; i++) h += '<i class="' + (i <= v ? "on" : "") + '"></i>'; return '<span class="scb sc-' + v + (plain ? '' : ' tip') + '" role="img" aria-label="' + esc(plain ? "Scostamento " + v + " su 3" : scTip(v)) + '"' + (plain ? '' : ' tabindex="0" data-tip="' + esc(scTip(v)) + '"') + '>' + h + '</span>'; }
-  function farVerif(d) { return !!(d.verificato_da && d.verificato_il); }
-  function farCard(d) { var r = function (l, v) { return v ? row(l, esc(v)) : ""; }, at = farAtt(d), ex = d.extra || [], sc = farScost(d);
-    return '<details class="card far" data-fid="' + esc(d.id) + '"' + (ui.fopen[d.id] ? " open" : "") + '><summary><span class="rx" aria-hidden="true">℞</span><span class="ct"><span class="kind">' + esc(d.classe || "Farmaco") + ' <span class="sid">' + esc(d.id) + '</span>' + '</span><span class="tt">' + esc(d.principio) + '</span></span>' +
+  function efLi(k, sign, text, main, label) { return '<li class="ef-' + k + '"><span class="efi tip" tabindex="0" role="img" aria-label="' + esc(OS_T[k]) + '" data-tip="' + esc(OS_T[k]) + '">' + sign + '</span><span class="eft">' + esc(text) + (main ? ' <span class="efp">principale</span>' : '') + '<span class="efs">' + label + '</span></span></li>'; }
+  function farCard(d) { var r = function (l, v) { return v ? row(l, esc(v)) : ""; }, at = farAtt(d), os = farOss(d), sc = farScost(d);
+    return '<details class="card far" data-fid="' + esc(d.id) + '"' + (ui.fopen[d.id] ? " open" : "") + '><summary><span class="rx" aria-hidden="true">℞</span><span class="ct"><span class="kind">' + esc(d.classe || "Farmaco") + ' <span class="sid">' + esc(d.id) + '</span></span><span class="tt">' + esc(d.principio) + '</span></span>' +
       '<span class="gr">' + esc((d.commerciali || []).join(", ")) + '</span><span class="verdict">' + (sc ? (sc.v === 3 ? '<span class="warn3 tip" tabindex="0" role="img" aria-label="Da attenzionare" data-tip="Da attenzionare: quello che è stato osservato è decisamente diverso dalla letteratura. Da rivedere con il medico.">⚠</span> ' : '') + scBadge(sc.v) + ' ' + sc.v + '/3' : 'consultazione') + '</span></summary><div class="body"><div class="six">' +
       ((d.sintomi || []).length ? row("Sintomi per cui si usa", d.sintomi.map(esc).join(" · ")) : '') +
       ((d.emozioni || []).length ? row("Emozioni collegate", '<span class="tags">' + d.emozioni.map(function (t) { return '<button class="tag emo" data-femo="' + esc(t) + '">' + esc(t) + '</button>'; }).join("") + '</span>') : '') +
-      (at.length ? row("Effetti attesi · da letteratura", '<ul class="efl">' + at.map(function (a) { var o = OS_L[a.o] || OS_L[""]; return '<li class="ef-' + o[2] + '"><span class="efi tip" tabindex="0" role="img" aria-label="' + esc(OS_T[o[2]]) + '" data-tip="' + esc(OS_T[o[2]]) + '">' + o[0] + '</span><span class="eft">' + esc(a.t) + (a.p ? ' <span class="efp">principale</span>' : '') + '<span class="efs">' + o[1] + '</span></span></li>'; }).join("") + '</ul>') : '') +
-      (ex.length ? row("Fuori letteratura · osservato in clinica", '<ul class="efl">' + ex.map(function (t) { return '<li class="ef-ex"><span class="efi tip" tabindex="0" role="img" aria-label="' + esc(OS_T.ex) + '" data-tip="' + esc(OS_T.ex) + '">▲</span><span class="eft">' + esc(t) + '<span class="efs">Non previsto dalla letteratura</span></span></li>'; }).join("") + '</ul>') : '') +
-      (sc ? row("Scostamento dalla letteratura", scBadge(sc.v) + ' <b>' + sc.v + ' su 3</b> · ' + SC_L[sc.v] + '<span class="aree">' + (sc.man ? 'Corretto dal medico' + (d.scost_da ? ' ' + esc(d.scost_da) : '') + ' (il calcolo automatico dava ' + sc.auto + ').' : 'Calcolato in automatico dalle voci qui sopra.') + (d.oss_da ? ' Osservazioni riferite da ' + esc(d.oss_da) + '.' : '') + ' Non è una misura di efficacia.</span>') : '') +
+      (at.length ? row("Effetti attesi · da letteratura", '<ul class="efl plain">' + at.map(function (a) { return '<li><span class="eft">' + esc(a.t) + (a.p ? ' <span class="efp">principale</span>' : '') + '</span></li>'; }).join("") + '</ul>') : '') +
+      (d.fonte ? row("Fonte", esc(d.fonte).replace(/https?:\/\/[^\s<]+[^\s<.,;)]/g, function (u) { return '<a href="' + u + '" target="_blank" rel="noopener noreferrer" style="overflow-wrap:anywhere">' + u + '</a>'; })) : '') +
+      os.map(function (b, n) { var v = obsScore(at, b);
+        return row("Osservato in clinica" + (os.length > 1 ? " · " + (n + 1) : ""), '<div class="obh">' + (b.f ? '<b>Fascia ' + esc(b.f) + (/\d$/.test(b.f) ? ' anni' : '') + '</b>' : '<b>Fascia d\'età non indicata</b>') + (b.dur ? ' · ' + esc(b.dur) : '') + (b.dose ? ' · dose ' + esc(b.dose) : '') + (b.da ? ' · riferita da ' + esc(b.da) : '') + ' <span class="obsc">' + scBadge(v) + ' ' + v + ' su 3</span></div><ul class="efl">' +
+          at.map(function (a, i) { var o = OS_L[b.o[i]]; return b.o[i] && o ? efLi(o[2], o[0], a.t, a.p, o[1]) : ''; }).join("") + b.extra.map(function (t) { return efLi("ex", "▲", t, false, "Non previsto dalla letteratura"); }).join("") + '</ul>'); }).join("") +
+      (sc ? row("Scostamento dalla letteratura", scBadge(sc.v) + ' <b>' + sc.v + ' su 3</b> · ' + SC_L[sc.v] + '<span class="aree">' + (sc.man ? 'Corretto dal medico' + (d.scost_da ? ' ' + esc(d.scost_da) : '') + ' (il calcolo automatico dava ' + sc.auto + ').' : (sc.n > 1 ? 'Calcolato in automatico: è il più alto tra le ' + sc.n + ' osservazioni.' : 'Calcolato in automatico dall\'osservazione qui sopra.')) + ' Non è una misura di efficacia.</span>') : '') +
       (sc && sc.v === 3 ? '<div class="k">Da attenzionare</div><div class="v alert3"><b>⚠ Decisamente diverso dalla letteratura.</b> Quello che è stato osservato si allontana molto da ciò che è atteso: da rivedere con il medico.</div>' : '') +
-      (d.fonte ? row("Fonte", /^https?:\/\/\S+$/.test(d.fonte) ? '<a href="' + esc(d.fonte) + '" target="_blank" rel="noopener noreferrer">' + esc(d.fonte) + '</a>' : esc(d.fonte)) : '') +
       r("Tempi", d.tempi) + r("Via e forma", d.via) + r("Intervallo di dose", d.dose) + (d.uso ? row("Uso", esc(USO_L[d.uso] || d.uso)) : '') +
       r("Effetti collaterali frequenti", d.collaterali) + r("Cosa si può notare in seduta o in gruppo", d.osservare) +
       (d.attenzione ? '<div class="k">Da tenere in considerazione</div><div class="v note">' + esc(d.attenzione) + '</div>' : '') +
@@ -844,14 +859,14 @@ input[type="file"] { padding: 6px; font-size: 15px; }
   function farRedraw() { if ($("flst")) { $("flst").innerHTML = farListHtml(); bindFar(); } }
   function bindFar() { var L = $("flst"); if (!L) return; var each = function (sel, fn) { Array.prototype.forEach.call(L.querySelectorAll(sel), fn); };
     each("details.card", function (d0) { d0.addEventListener("toggle", function () { var id = d0.getAttribute("data-fid"); if (d0.open) ui.fopen[id] = 1; else delete ui.fopen[id]; }); });
-    each("[data-femo]", function (b) { b.onclick = function () { ui.q = ""; ui.ff = { classe: [], sint: [], sc: [] }; ui.f.emo = [b.getAttribute("data-femo")]; render(); window.scrollTo(0, 0); }; });
-    each("[data-ftema]", function (b) { b.onclick = function () { ui.q = b.getAttribute("data-ftema"); ui.f.emo = []; ui.ff = { classe: [], sint: [], sc: [] }; render(); window.scrollTo(0, 0); }; });
+    each("[data-femo]", function (b) { b.onclick = function () { ui.q = ""; ui.ff = { classe: [], sint: [], sc: [], eta: [] }; ui.f.emo = [b.getAttribute("data-femo")]; render(); window.scrollTo(0, 0); }; });
+    each("[data-ftema]", function (b) { b.onclick = function () { ui.q = b.getAttribute("data-ftema"); ui.f.emo = []; ui.ff = { classe: [], sint: [], sc: [], eta: [] }; render(); window.scrollTo(0, 0); }; });
     each("[data-fgo]", function (b) { b.onclick = function () { ambSet("stimoli"); goId(b.getAttribute("data-fgo")); }; });
     each("[data-fedit]", function (b) { b.onclick = function () { ui.editing = "far:" + b.getAttribute("data-fedit"); render(); window.scrollTo(0, 0); }; });
     each("[data-fask]", function (b) { b.onclick = function () { ui.fconfirm = b.getAttribute("data-fask"); farRedraw(); }; });
     each("[data-fdel]", function (b) { b.onclick = function () { var id = b.getAttribute("data-fdel"); ui.fconfirm = null; b.disabled = true;
       sb.from("farmaci").delete().eq("id", id).select("id").then(function (r) { if (r.error || !r.data || !r.data.length) throw new Error("permessi"); delete far[id]; render(); setStatus("Farmaco eliminato."); }).catch(function () { farRedraw(); setStatus("Non sono riuscito a eliminare il farmaco."); }); }; }); }
-  function ambRefresh() { ["emo", "sint", "classe", "sc"].forEach(function (k) { if ($("ach-" + k)) $("ach-" + k).innerHTML = ambChips(k); }); bindAmbChips();
+  function ambRefresh() { ["emo", "sint", "classe", "sc", "eta"].forEach(function (k) { if ($("ach-" + k)) $("ach-" + k).innerHTML = ambChips(k); }); bindAmbChips();
     if ($("lst")) { $("lst").innerHTML = listHtml(); bindList(); } farRedraw(); if ($("far-h")) $("far-h").textContent = farTitle(); }
   function bindAmbChips() { Array.prototype.forEach.call(document.querySelectorAll(".chip[data-ak]"), function (b) { b.onclick = function () { var k = b.getAttribute("data-ak"), v = b.getAttribute("data-v"), a = k === "emo" ? ui.f.emo : ui.ff[k], i = a.indexOf(v); if (i >= 0) a.splice(i, 1); else a.push(v); ambRefresh(); }; }); }
   function farTitle() { return ui.amb === "tutto" ? (farActive() ? "Farmaci usati per questo sintomo · consultazione" : "Farmaci · consultazione") : "I farmaci"; }
@@ -859,50 +874,73 @@ input[type="file"] { padding: 6px; font-size: 15px; }
     var pan = function (k, label) { return '<section class="panel"><span class="sc rub">' + label + '</span><div class="chips" id="ach-' + k + '">' + ambChips(k) + '</div></section>'; };
     $("view").innerHTML = '<article class="folio finder">' + ambSwitch() + '<p class="intro">' + (all ? "Una sola ricerca per stimoli e farmaci. Scrivi una parola o scegli un\'emozione: sotto trovi prima gli stimoli che puoi proporre, poi i farmaci usati per quel sintomo." : "Cerca un farmaco per nome, classe, sintomo o emozione collegata.") + '</p>' +
       '<div class="searchbar"><input id="q" type="search" autocomplete="off" value="' + esc(ui.q) + '" placeholder="' + (all ? "Cerca in stimoli e farmaci… (es. rabbia, ansia, sonno)" : "Cerca un farmaco, un sintomo, un effetto…") + '" aria-label="Ricerca libera"><button id="clr">Azzera</button></div>' +
-      '<div class="panels">' + pan("emo", all ? "Emozioni" : "Emozioni collegate") + (all ? '' : pan("sint", "Sintomi per cui si usa") + pan("classe", "Classe") + pan("sc", "Scostamento dalla letteratura (0 uguale, 3 decisamente diverso)")) + '</div></article>' +
+      '<div class="panels">' + pan("emo", all ? "Emozioni" : "Emozioni collegate") + (all ? '' : pan("sint", "Sintomi per cui si usa") + pan("classe", "Classe") + pan("sc", "Scostamento dalla letteratura (0 uguale, 3 decisamente diverso)") + pan("eta", "Fascia d\'età delle osservazioni")) + '</div></article>' +
       (all ? '<article class="folio" style="gap:0"><div class="chap"><span class="num">❧</span><h2>Stimoli che puoi proporre</h2></div><div id="lst" style="display:flex;flex-direction:column">' + listHtml() + '</div></article>' : '') +
       '<article class="folio" style="gap:0"><div class="chap"><span class="num">℞</span><h2 id="far-h">' + farTitle() + '</h2></div>' + farDisc() + '<div id="flst" style="display:flex;flex-direction:column">' + farListHtml() + '</div></article>';
     $("q").addEventListener("input", function (e) { ui.q = e.target.value; ui.shown = all ? 8 : 30; ambRefresh(); });
-    $("clr").addEventListener("click", function () { ui.q = ""; ui.fav = false; Object.keys(ui.f).forEach(function (k) { ui.f[k] = []; }); ui.ff = { classe: [], sint: [], sc: [] }; ui.shown = all ? 8 : 30; render(); });
+    $("clr").addEventListener("click", function () { ui.q = ""; ui.fav = false; Object.keys(ui.f).forEach(function (k) { ui.f[k] = []; }); ui.ff = { classe: [], sint: [], sc: [], eta: [] }; ui.shown = all ? 8 : 30; render(); });
     bindAmb(); bindAmbChips(); if (all) bindList(); bindFar(); }
   function farNextId() { var mx = 0; Object.keys(far).forEach(function (id) { var m = /^FA-(\d+)$/.exec(id); if (m) mx = Math.max(mx, +m[1]); }); var n = String(mx + 1); while (n.length < 3) n = "0" + n; return "FA-" + n; }
-  function farAttRow(a) { a = a || {}; return '<div class="efrow"><input data-at-t maxlength="200" placeholder="Effetto atteso, es. riduzione dell\'agitazione" value="' + esc(a.t) + '" aria-label="Effetto atteso"><label class="efmain"><input type="checkbox" data-at-p' + (a.p ? " checked" : "") + '> principale</label>' +
-    '<select data-at-o aria-label="Osservato in clinica">' + opt(["", "si", "no", "opp"], a.o || "", null, { "": "Non ancora osservato", si: "✓ Riscontrato", no: "○ Non riscontrato", opp: "⇄ Opposto all\'atteso" }) + '</select><button type="button" data-at-rm aria-label="Togli questo effetto">×</button></div>'; }
+  var ridN = 0;
+  function farAttRow(a) { a = a || {}; return '<div class="efrow" data-rid="r' + (++ridN) + '"><input data-at-t maxlength="200" placeholder="Effetto atteso, es. riduzione dell\'agitazione" value="' + esc(a.t) + '" aria-label="Effetto atteso"><label class="efmain"><input type="checkbox" data-at-p' + (a.p ? " checked" : "") + '> principale</label><button type="button" data-at-rm aria-label="Togli questo effetto">×</button></div>'; }
+  function farObsBlock(b) { b = b || { o: [], extra: [] };
+    return '<div class="obs" data-ob data-init="' + esc(JSON.stringify(b.o || [])) + '"><div class="form">' +
+      '<div class="field"><label class="sc">Fascia d\'età</label><select data-ob-f>' + opt([""].concat(FASCE), b.f || "", null, { "": "Non indicata" }) + '</select></div>' +
+      '<div class="field"><label class="sc">Dopo quanto tempo</label><input data-ob-dur maxlength="60" value="' + esc(b.dur) + '" placeholder="Es. 2 settimane"></div>' +
+      '<div class="field"><label class="sc">Dose usata</label><input data-ob-dose maxlength="60" value="' + esc(b.dose) + '" placeholder="Es. 2 mg al giorno"></div>' +
+      '<div class="field"><label class="sc">Riferita da (sigla del medico)</label><input data-ob-da maxlength="12" value="' + esc(b.da) + '"></div>' +
+      '<div class="field full"><span class="sc">Effetti attesi: com\'è andata</span><div data-ob-st></div></div>' +
+      '<div class="field full"><label class="sc">Effetti osservati fuori letteratura (uno per riga)</label><textarea data-ob-ex rows="2" maxlength="1500" placeholder="Solo ciò che è stato osservato e non compare tra gli effetti attesi.">' + esc((b.extra || []).join("\n")) + '</textarea></div>' +
+      '</div><button type="button" data-ob-rm>Togli questa osservazione</button></div>'; }
   function farFormHtml(d) { var v = d || { emozioni: [], uso: "" }, cl = {}, si = {}; farItems().forEach(function (y) { if (y.classe) cl[y.classe] = 1; (y.sintomi || []).forEach(function (s) { si[s] = 1; }); });
     var ta = function (id, lab, val, ph) { return '<div class="field full"><label class="sc" for="' + id + '">' + lab + '</label><textarea id="' + id + '" rows="2" maxlength="1500" placeholder="' + (ph || "") + '">' + esc(val) + '</textarea></div>'; };
     var inp = function (id, lab, val, ph, extra) { return '<div class="field"><label class="sc" for="' + id + '">' + lab + '</label><input id="' + id + '" maxlength="300" value="' + esc(val) + '" placeholder="' + (ph || "") + '"' + (extra || "") + '></div>'; };
-    var at = farAtt(v);
+    var at = farAtt(v), os = d ? farOss(d) : [];
     return '<form class="decorso" id="fform"><div class="chap"><span class="num">℞</span><h2>' + (d ? "Modifica del farmaco" : "Nuovo farmaco") + '</h2></div>' +
-      '<p class="hint">Scheda di consultazione: mai la terapia di un paziente, nemmeno in forma anonima. È obbligatorio solo il principio attivo: ciò che non si sa resta vuoto, non va riempito a memoria.</p>' +
+      '<p class="hint">Scheda di consultazione. È obbligatorio solo il principio attivo: ciò che non si sa resta vuoto, non va riempito a memoria.</p>' +
       '<fieldset><legend>1 · Che farmaco è</legend><div class="form">' + inp("ff-pr", "Principio attivo (obbligatorio)", v.principio, "", " required") + inp("ff-co", "Nomi commerciali (con la virgola)", (v.commerciali || []).join(", ")) +
       inp("ff-cl", "Classe", v.classe, "Es. ansiolitico", ' list="ff-cl-l"') + '<datalist id="ff-cl-l">' + Object.keys(cl).sort().map(function (c) { return '<option value="' + esc(c) + '">'; }).join("") + '</datalist></div></fieldset>' +
       '<fieldset><legend>2 · A cosa serve</legend><div class="form"><div class="field full"><label class="sc" for="ff-si">Sintomi per cui si usa (con la virgola)</label><input id="ff-si" maxlength="400" value="' + esc((v.sintomi || []).join(", ")) + '" placeholder="Es. agitazione, insonnia" list="ff-si-l"><datalist id="ff-si-l">' + Object.keys(si).sort().map(function (c) { return '<option value="' + esc(c) + '">'; }).join("") + '</datalist></div>' +
       '<div class="field full"><span class="sc">Emozioni collegate (le stesse degli stimoli: servono alla ricerca unita)</span><div class="chips" id="ff-emo">' + emoList(v.emozioni).map(function (e) { return '<button type="button" class="chip" data-e="' + esc(e) + '" aria-pressed="' + ((v.emozioni || []).indexOf(e) >= 0) + '">' + esc(e) + '</button>'; }).join("") + '</div></div>' +
       inp("ff-te", "Tempi", v.tempi, "Dopo quanto agisce, per quanto dura") + '</div></fieldset>' +
-      '<fieldset><legend>3 · Effetti attesi (letteratura) e osservati (clinica)</legend><div class="form"><div class="field full"><span class="sc">Effetti attesi, uno per riga</span>' +
-      '<span class="hint">Scrivi gli effetti attesi presi dalla fonte. Quando il medico racconta com\'è andata, indica per ciascuno se è stato riscontrato: lo scostamento si calcola da solo.</span>' +
+      '<fieldset><legend>3 · Effetti attesi · da letteratura</legend><div class="form"><div class="field full"><span class="sc">Effetti attesi, uno per riga</span>' +
       '<div id="ff-att">' + (at.length ? at : [{}]).map(farAttRow).join("") + '</div><button type="button" id="ff-att-add" style="align-self:flex-start">+ Aggiungi effetto atteso</button></div>' +
-      '<div class="field full"><label class="sc" for="ff-fo">Fonte degli effetti attesi</label><input id="ff-fo" maxlength="400" value="' + esc(v.fonte) + '" placeholder="Link alla scheda tecnica ufficiale, oppure titolo e anno"></div>' +
-      ta("ff-ex", "Effetti osservati fuori letteratura (uno per riga)", (v.extra || []).join("\n"), "Solo ciò che è stato osservato e non compare tra gli effetti attesi. In forma generale, mai riferito a un paziente.") +
-      inp("ff-od", "Osservazioni riferite da (sigla del medico)", v.oss_da, "", ' maxlength="12"') +
-      '<div class="field"><label class="sc" for="ff-sm">Scostamento dalla letteratura</label><select id="ff-sm">' + opt(["", "0", "1", "2", "3"], /^[0-3]$/.test(String(v.scost_man == null ? "" : v.scost_man)) ? String(v.scost_man) : "", null, { "": "Calcolo automatico", "0": "Corretto dal medico: 0 · " + SC_L[0], "1": "Corretto dal medico: 1 · " + SC_L[1], "2": "Corretto dal medico: 2 · " + SC_L[2], "3": "Corretto dal medico: 3 · " + SC_L[3] }) + '</select></div>' +
+      '<div class="field full"><label class="sc" for="ff-fo">Fonte degli effetti attesi</label><input id="ff-fo" maxlength="400" value="' + esc(v.fonte) + '" placeholder="Link alla scheda tecnica ufficiale, oppure titolo e anno"></div></div></fieldset>' +
+      '<fieldset><legend>4 · Osservato in clinica</legend><p class="hint" style="margin:0 0 10px">Una osservazione per ogni racconto del medico. Solo la fascia d\'età: mai l\'età esatta, il nome, le date o altri dettagli che facciano riconoscere la persona. Lo scostamento si calcola da solo.</p>' +
+      '<div id="ff-oss">' + os.map(farObsBlock).join("") + '</div><button type="button" id="ff-oss-add">+ Aggiungi osservazione</button>' +
+      '<div class="form" style="margin-top:14px"><div class="field"><label class="sc" for="ff-sm">Scostamento dalla letteratura</label><select id="ff-sm">' + opt(["", "0", "1", "2", "3"], /^[0-3]$/.test(String(v.scost_man == null ? "" : v.scost_man)) ? String(v.scost_man) : "", null, { "": "Calcolo automatico", "0": "Corretto dal medico: 0 · " + SC_L[0], "1": "Corretto dal medico: 1 · " + SC_L[1], "2": "Corretto dal medico: 2 · " + SC_L[2], "3": "Corretto dal medico: 3 · " + SC_L[3] }) + '</select></div>' +
       inp("ff-sd", "Corretto da (sigla del medico)", v.scost_da, "Solo se cambi il calcolo automatico", ' maxlength="12"') + '</div></fieldset>' +
-      '<fieldset><legend>4 · Somministrazione</legend><div class="form">' + inp("ff-vi", "Via e forma", v.via, "Es. compresse, gocce, depot") + inp("ff-do", "Intervallo di dose", v.dose, "Minimo e massimo, con unità di misura") +
+      '<fieldset><legend>5 · Somministrazione</legend><div class="form">' + inp("ff-vi", "Via e forma", v.via, "Es. compresse, gocce, depot") + inp("ff-do", "Intervallo di dose", v.dose, "Minimo e massimo, con unità di misura") +
       '<div class="field"><label class="sc" for="ff-us">Uso</label><select id="ff-us">' + opt(["", "continuativo", "bisogno", "entrambi"], v.uso || "", null, USO_L) + '</select></div></div></fieldset>' +
-      '<fieldset><legend>5 · Cosa osservare</legend><div class="form">' + ta("ff-cs", "Effetti collaterali frequenti", v.collaterali) + ta("ff-os", "Cosa si può notare in seduta o in gruppo", v.osservare, "Es. sonnolenza, rallentamento, irrequietezza.") +
+      '<fieldset><legend>6 · Cosa osservare</legend><div class="form">' + ta("ff-cs", "Effetti collaterali frequenti", v.collaterali) + ta("ff-os", "Cosa si può notare in seduta o in gruppo", v.osservare, "Es. sonnolenza, rallentamento, irrequietezza.") +
       ta("ff-at", "Da tenere in considerazione", v.attenzione, "Es. con questo farmaco meglio stimoli brevi.") + '</div></fieldset>' +
-      '<fieldset><legend>6 · Collegamenti</legend><div class="form">' + inp("ff-st", "Stimoli collegati (codici con la virgola)", (v.stimoli || []).join(", "), "Es. ST-003, ST-041") + inp("ff-tm", "Parole chiave (con la virgola)", (v.temi || []).join(", ")) + '</div></fieldset>' +
+      '<fieldset><legend>7 · Collegamenti</legend><div class="form">' + inp("ff-st", "Stimoli collegati (codici con la virgola)", (v.stimoli || []).join(", "), "Es. ST-003, ST-041") + inp("ff-tm", "Parole chiave (con la virgola)", (v.temi || []).join(", ")) + '</div></fieldset>' +
       '<div class="row" style="justify-content:flex-end"><span class="hint" id="ff-msg"></span><button type="button" id="ff-cancel">Annulla</button><button type="submit" class="main" id="ff-save">Salva il farmaco</button></div></form>'; }
   function bindFarForm(d) { var g = function (id) { return $(id).value.trim(); }, lst = function (id, low) { return g(id).split(",").map(function (t) { t = t.trim(); return low ? t.toLowerCase() : t; }).filter(function (t, i, a) { return t && a.indexOf(t) === i; }); };
+    var all = function (root, sel) { return Array.prototype.slice.call(root.querySelectorAll(sel)); }, lines = function (t) { return String(t || "").split("\n").map(function (x) { return x.trim(); }).filter(function (x, i, a) { return x && a.indexOf(x) === i; }); };
     Array.prototype.forEach.call($("ff-emo").querySelectorAll(".chip"), function (b) { b.onclick = function () { b.setAttribute("aria-pressed", b.getAttribute("aria-pressed") === "true" ? "false" : "true"); }; });
-    function bindRm() { Array.prototype.forEach.call($("ff-att").querySelectorAll("[data-at-rm]"), function (b) { b.onclick = function () { b.parentNode.remove(); if (!$("ff-att").children.length) { $("ff-att").insertAdjacentHTML("beforeend", farAttRow()); bindRm(); } }; }); }
-    bindRm(); $("ff-att-add").onclick = function () { $("ff-att").insertAdjacentHTML("beforeend", farAttRow()); bindRm(); var r = $("ff-att").lastElementChild; if (r) r.querySelector("[data-at-t]").focus(); };
+    function rows() { return all($("ff-att"), ".efrow").map(function (r) { return { rid: r.getAttribute("data-rid"), t: r.querySelector("[data-at-t]").value.trim(), p: r.querySelector("[data-at-p]").checked }; }); }
+    /* le tendine «com'è andata» di ogni osservazione seguono l'elenco degli effetti attesi */
+    function syncObs() { var rs = rows().filter(function (r) { return r.t; });
+      all($("ff-oss"), "[data-ob]").forEach(function (ob) { var box = ob.querySelector("[data-ob-st]"), cur = {}, init = ob.getAttribute("data-init");
+        all(box, "select").forEach(function (s) { cur[s.getAttribute("data-rid")] = s.value; });
+        if (init !== null) { var a0 = []; try { a0 = JSON.parse(init) || []; } catch (e) {} rs.forEach(function (r, i) { cur[r.rid] = a0[i] || ""; }); ob.removeAttribute("data-init"); }
+        box.innerHTML = rs.length ? rs.map(function (r) { return '<div class="obrow"><span>' + esc(r.t) + (r.p ? ' <span class="efp">principale</span>' : '') + '</span><select data-rid="' + r.rid + '" aria-label="' + esc(r.t) + '">' + opt(["", "si", "no", "opp"], cur[r.rid] || "", null, { "": "Non osservato / non pertinente", si: "✓ Riscontrato", no: "○ Non riscontrato", opp: "⇄ Opposto all\'atteso" }) + '</select></div>'; }).join("") : '<span class="muted">Scrivi prima gli effetti attesi qui sopra.</span>'; }); }
+    function bindRows() { all($("ff-att"), "[data-at-rm]").forEach(function (b) { b.onclick = function () { b.parentNode.remove(); if (!$("ff-att").children.length) $("ff-att").insertAdjacentHTML("beforeend", farAttRow()); bindRows(); syncObs(); }; });
+      all($("ff-att"), "[data-at-t]").forEach(function (i) { i.oninput = syncObs; }); all($("ff-att"), "[data-at-p]").forEach(function (i) { i.onchange = syncObs; });
+      all($("ff-oss"), "[data-ob-rm]").forEach(function (b) { b.onclick = function () { b.parentNode.remove(); }; }); }
+    bindRows(); syncObs();
+    $("ff-att-add").onclick = function () { $("ff-att").insertAdjacentHTML("beforeend", farAttRow()); bindRows(); var r = $("ff-att").lastElementChild; if (r) r.querySelector("[data-at-t]").focus(); };
+    $("ff-oss-add").onclick = function () { $("ff-oss").insertAdjacentHTML("beforeend", farObsBlock()); bindRows(); syncObs(); };
     $("ff-cancel").onclick = function () { ui.editing = null; render(); };
     $("fform").addEventListener("submit", function (e) { e.preventDefault();
-      var attesi = Array.prototype.map.call($("ff-att").querySelectorAll(".efrow"), function (r) { return { t: r.querySelector("[data-at-t]").value.trim(), p: r.querySelector("[data-at-p]").checked, o: r.querySelector("[data-at-o]").value }; }).filter(function (a) { return a.t; });
+      var rs = rows().filter(function (r) { return r.t; });
+      var oss = all($("ff-oss"), "[data-ob]").map(function (ob) { var st = {}; all(ob, "[data-ob-st] select").forEach(function (s) { st[s.getAttribute("data-rid")] = s.value; });
+        return { f: ob.querySelector("[data-ob-f]").value, dur: ob.querySelector("[data-ob-dur]").value.trim(), dose: ob.querySelector("[data-ob-dose]").value.trim(), da: ob.querySelector("[data-ob-da]").value.trim().toUpperCase(), o: rs.map(function (r) { return st[r.rid] || ""; }), extra: lines(ob.querySelector("[data-ob-ex]").value) }; })
+        .filter(function (b) { return b.extra.length || b.o.some(Boolean); });
       var data = { principio: g("ff-pr"), commerciali: lst("ff-co"), classe: g("ff-cl").toLowerCase(), sintomi: lst("ff-si", true),
         emozioni: Array.prototype.filter.call($("ff-emo").querySelectorAll(".chip"), function (b) { return b.getAttribute("aria-pressed") === "true"; }).map(function (b) { return b.getAttribute("data-e"); }),
-        attesi: attesi, fonte: g("ff-fo"), extra: g("ff-ex").split("\n").map(function (t) { return t.trim(); }).filter(function (t, i, a) { return t && a.indexOf(t) === i; }), oss_da: g("ff-od").toUpperCase(), scost_man: $("ff-sm").value, scost_da: g("ff-sd").toUpperCase(),
+        attesi: rs.map(function (r) { return { t: r.t, p: r.p }; }), fonte: g("ff-fo"), oss: oss, scost_man: $("ff-sm").value, scost_da: g("ff-sd").toUpperCase(),
         tempi: g("ff-te"), via: g("ff-vi"), dose: g("ff-do"), uso: $("ff-us").value, collaterali: g("ff-cs"), osservare: g("ff-os"), attenzione: g("ff-at"),
         stimoli: lst("ff-st").map(function (t) { return t.toUpperCase(); }), temi: lst("ff-tm", true) };
       if (!data.principio) { $("ff-msg").textContent = "Indica almeno il principio attivo."; $("ff-pr").focus(); return; }
