@@ -795,10 +795,27 @@ input[type="file"] { padding: 6px; font-size: 15px; }
   function farLoad() { if (!farOn()) return Promise.resolve();
     return sb.from("farmaci").select("id,dati").range(0, 4999).then(function (r) { if (r.error) throw r.error; far = {}; r.data.forEach(function (x) { far[x.id] = Object.assign({}, x.dati || {}, { id: x.id }); }); }); }
   function farItems() { return Object.keys(far).map(function (k) { return far[k]; }).sort(function (a, b) { return String(a.principio || "").localeCompare(String(b.principio || ""), "it"); }); }
-  function farText(d) { return norm([d.id, d.principio, (d.commerciali || []).join(" "), d.classe, (d.sintomi || []).join(" "), (d.emozioni || []).join(" "), (d.attesi || []).map(function (a) { return a && a.t; }).join(" "), (d.extra || []).join(" "), farOss(d).map(function (b) { return b.extra.join(" "); }).join(" "), d.effetti, d.fonte, d.tempi, d.via, d.dose, USO_L[d.uso] || "", d.collaterali, d.osservare, d.attenzione, (d.temi || []).join(" ")].join(" ")); }
+  function farText(d) { return norm([d.id, d.principio, (d.commerciali || []).join(" "), d.classe, (d.sintomi || []).join(" "), (d.emozioni || []).join(" "), (d.attesi || []).map(function (a) { return a && a.t; }).join(" "), (d.extra || []).join(" "), farOss(d).map(function (b) { return b.extra.join(" "); }).join(" "), d.effetti, d.fonte, d.tempi, d.via, d.dose, USO_L[d.uso] || "", d.osservare, d.attenzione, (d.temi || []).join(" ")].join(" ")); }
   function farVals(d, k) { if (k === "eta") return farOss(d).map(function (b) { return b.f; }).filter(function (f, i, a) { return f && a.indexOf(f) === i; }); if (k === "sc") { var s0 = farScost(d); return s0 ? [String(s0.v)] : []; } return k === "emo" ? (d.emozioni || []) : k === "classe" ? (d.classe ? [d.classe] : []) : (d.sintomi || []); }
-  function farPass(d, skip) { var toks = (ui.q || "").trim().split(/\s+/).filter(Boolean), t = farText(d);
-    if (!toks.every(function (w) { return t.indexOf(norm(w)) >= 0; })) return false;
+  /* ricerca dei farmaci: parole vuote ignorate, termini generali che trovano anche quelli specifici */
+  var FSTOP = { di: 1, del: 1, dello: 1, della: 1, dei: 1, degli: 1, delle: 1, da: 1, dal: 1, dalla: 1, a: 1, al: 1, alla: 1, ai: 1, alle: 1, con: 1, per: 1, e: 1, ed: 1, o: 1, il: 1, lo: 1, la: 1, i: 1, gli: 1, le: 1, un: 1, uno: 1, una: 1, "in": 1, nel: 1, nella: 1, su: 1, sul: 1, sulla: 1, tra: 1, fra: 1 };
+  var F_SOST = ["sostanze", "droga", "droghe", "stupefacenti", "cocaina", "crack", "eroina", "oppiacei", "oppioidi", "cannabis", "thc", "anfetamine", "metanfetamine", "ketamina", "alcol", "alcool", "dipendenza", "tossicodipendenza", "craving", "abuso"];
+  var FSYN = {
+    sostanze: F_SOST, sostanza: F_SOST, droga: F_SOST, droghe: F_SOST, stupefacenti: F_SOST, dipendenza: F_SOST, dipendenze: F_SOST, tossicodipendenza: F_SOST, addiction: F_SOST,
+    cocaina: ["cocaina", "crack", "sostanze"], eroina: ["eroina", "oppiacei", "oppioidi", "sostanze"], cannabis: ["cannabis", "thc", "sostanze"], alcol: ["alcol", "alcool", "sostanze"], alcool: ["alcol", "alcool", "sostanze"],
+    consumo: ["consumo", "uso", "abuso", "assunzione"], uso: ["uso", "consumo", "abuso", "assunzione"], abuso: ["abuso", "uso", "consumo"],
+    umore: ["umore", "depressione", "depressivi", "depressivo", "deflessione", "mania", "ipomania"], depressione: ["depressione", "depressivi", "depressivo", "umore", "deflessione"], depresso: ["depressione", "depressivi", "depressivo", "umore", "deflessione"],
+    ansia: ["ansia", "ansioso", "ansiosa", "panico", "agitazione", "tensione"], panico: ["panico", "ansia"], agitazione: ["agitazione", "irrequietezza", "ansia", "tensione"],
+    sonno: ["sonno", "insonnia", "risvegli", "sonnolenza", "dormire"], insonnia: ["insonnia", "sonno", "risvegli"], dormire: ["sonno", "insonnia", "dormire"],
+    impulsivita: ["impulsivita", "impulsi", "impulsivo", "discontrollo", "agiti"], impulsi: ["impulsivita", "impulsi", "discontrollo"],
+    rabbia: ["rabbia", "aggressivita", "irritabilita", "ostilita", "agitazione", "impulsivita"], aggressivita: ["aggressivita", "rabbia", "irritabilita", "ostilita", "agitazione"], irritabilita: ["irritabilita", "rabbia", "aggressivita"],
+    psicosi: ["psicosi", "psicotici", "psicotico", "schizofrenia", "deliri", "allucinazioni"], schizofrenia: ["schizofrenia", "psicosi", "psicotici"], deliri: ["deliri", "psicosi", "psicotici"], allucinazioni: ["allucinazioni", "psicosi", "psicotici"],
+    regolazione: ["regolazione", "disregolazione"], disregolazione: ["disregolazione", "regolazione delle emozioni", "regolazione emotiva"], emozioni: ["emozioni", "emotiva", "emotivo"],
+    peso: ["peso", "appetito"], appetito: ["appetito", "peso"]
+  };
+  function farTerms(w) { var n = norm(w), out = [w], s = stem(w); Object.keys(FSYN).forEach(function (k) { if (k === n || stem(k) === s) out = out.concat(FSYN[k]); }); return out; }
+  function farPass(d, skip) { var toks = (ui.q || "").trim().split(/\s+/).filter(function (w) { return w && !FSTOP[norm(w)]; }), t = farText(d);
+    if (!toks.every(function (w) { return /^fa-\d+$/i.test(w) ? t.indexOf(norm(w)) >= 0 : hit(t, farTerms(w)); })) return false;
     return [["emo", ui.f.emo], ["classe", ui.ff.classe], ["sint", ui.ff.sint], ["sc", ui.ff.sc], ["eta", ui.ff.eta]].every(function (p) { if (p[0] === skip || !p[1].length) return true; var v = farVals(d, p[0]); return p[1].some(function (s) { return v.indexOf(s) >= 0; }); }); }
   function farResults() { return farItems().filter(function (d) { return farPass(d); }); }
   function farActive() { return !!((ui.q || "").trim() || ui.f.emo.length || ui.ff.classe.length || ui.ff.sint.length || ui.ff.sc.length || ui.ff.eta.length); }
